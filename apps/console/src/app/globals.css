@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f6f6f9;
+  --surface: #ffffff;
+  --foreground: #10121c;
+  --muted: #5d6274;
+  --line: #e4e5ec;
+  --brand: #4f46e5;
+  --brand-2: #9333ea;
+  --brand-contrast: #ffffff;
+  --danger: #c0262d;
+  --ok: #0a7a4b;
+  --warn: #b25200;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0b11;
+    --surface: #12141d;
+    --foreground: #e8eaf2;
+    --muted: #9aa0b4;
+    --line: #252836;
+    --brand: #8f8cff;
+    --brand-2: #c084fc;
+    --brand-contrast: #0a0b11;
+    --danger: #ff7b72;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-brand-contrast: var(--brand-contrast);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body {
+  background:
+    radial-gradient(1200px 500px at 85% -10%, color-mix(in oklab, var(--brand) 7%, transparent), transparent 70%),
+    var(--background);
+  background-attachment: fixed;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background: color-mix(in oklab, var(--brand) 25%, transparent);
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  h2 {
+    letter-spacing: -0.01em;
+  }
+  /* Tables: quiet uppercase headings, hairline rows, a hover tint. */
+  table thead th {
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  table tbody tr {
+    transition: background-color 120ms;
+  }
+  table tbody tr:hover {
+    background: color-mix(in oklab, var(--brand) 4%, transparent);
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-brand-contrast transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50;
+    background: linear-gradient(180deg, color-mix(in oklab, var(--brand) 92%, white), var(--brand));
+    box-shadow: 0 1px 2px rgb(16 24 40 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.15);
+  }
+  .btn:hover:not(:disabled) {
+    filter: brightness(1.06);
+    box-shadow: 0 4px 14px color-mix(in oklab, var(--brand) 30%, transparent);
+  }
+  .btn-quiet {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium text-foreground shadow-[0_1px_2px_rgb(16_24_40/0.05)] transition hover:border-foreground/20 hover:bg-background disabled:opacity-50;
+  }
+  .field {
+    @apply block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm shadow-[inset_0_1px_2px_rgb(16_24_40/0.04)] transition placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15;
+  }
+  .card {
+    @apply rounded-2xl border border-line bg-surface p-5 shadow-[0_1px_2px_rgb(16_24_40/0.04),0_1px_3px_rgb(16_24_40/0.03)];
+  }
+  .card-link {
+    @apply transition hover:-translate-y-px hover:border-brand/40 hover:shadow-[0_8px_24px_rgb(16_24_40/0.08)];
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium;
+  }
+  .pill {
+    @apply inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs font-medium;
+  }
+}
+
+.brand-mark {
+  background: linear-gradient(135deg, #6366f1, #9333ea);
+}
+.brand-text {
+  background: linear-gradient(90deg, var(--brand), var(--brand-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* The sign-in page marks itself; hide the app frame (sidebar, mobile bar) and give it a softer backdrop. */
+body:has([data-auth-page]) .app-frame {
+  display: none;
+}
+body:has([data-auth-page]) {
+  background:
+    radial-gradient(600px 400px at 50% 0%, color-mix(in oklab, var(--brand) 14%, transparent), transparent 70%),
+    var(--background);
+}
+
+/* The blinking caret at the end of text Claude is still writing. */
+.live-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  border-radius: 1px;
+  background: var(--brand);
+  animation: live-blink 1s steps(2, start) infinite;
+}
+@keyframes live-blink {
+  to { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-caret { animation: none; opacity: 0.5; }
+}
+
+/* The bell rings once when something is waiting. */
+@keyframes bell-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-5deg); }
+}
+
+/* The Ask panel rises from the floating button. */
+.ask-panel-in {
+  animation: ask-panel-in 180ms ease-out;
+  transform-origin: bottom right;
+}
+@keyframes ask-panel-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-panel-in { animation: none; }
+}

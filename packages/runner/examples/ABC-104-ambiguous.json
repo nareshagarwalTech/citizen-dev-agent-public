@@ -1,0 +1,9 @@
+{
+  "key": "ABC-104",
+  "type": "story",
+  "title": "Give loyal customers a better price",
+  "description": "Customers who trade in more than once should get a better price.",
+  "acceptanceCriteria": [],
+  "riskTier": "low",
+  "kbRefs": []
+}

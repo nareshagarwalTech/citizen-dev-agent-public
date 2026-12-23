@@ -1,0 +1,15 @@
+node_modules
+.next
+.env*
+!.env.example
+.vercel
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+.DS_Store
+# Run output (traces, logs, work items). Anchored so app routes named "runs" are not ignored.
+/runs/
+/packages/runner/runs/
+.data
+apps/console/public/deck-preview.html

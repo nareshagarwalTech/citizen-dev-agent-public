@@ -1,0 +1,15 @@
+{
+  "key": "ABC-101",
+  "type": "story",
+  "title": "Wholesale buyers can download open lots as CSV",
+  "description": "As a wholesale buyer, I want to download the open lots I am looking at as a CSV file, so that I can share them with my purchasing team and plan orders in a spreadsheet.\n\nBackground: buyers browse open lots on the wholesale page and filter by brand and grade (domain.wholesale-listings, features.listings-page). Exporting is listed under Not yet built.",
+  "acceptanceCriteria": [
+    "Given I am on the wholesale page, when I click \"Download CSV\", then a file named open-lots.csv downloads with the columns Brand, Model, Storage (GB), Grade, Quantity, Unit price (USD).",
+    "Given I have filtered by brand and/or grade, when I download, then the file contains only the lots that match the filters on screen.",
+    "Given a value starts with =, +, - or @, when it is written to the file, then it is prefixed with an apostrophe so spreadsheets do not run it as a formula.",
+    "Given there are no matching lots, when I download, then the file contains only the header row.",
+    "The Download CSV control is keyboard accessible and the page passes the automated accessibility check."
+  ],
+  "riskTier": "low",
+  "kbRefs": ["domain.wholesale-listings", "features.listings-page", "standards.security"]
+}

@@ -1,0 +1,13 @@
+{
+  "key": "ABC-102",
+  "type": "story",
+  "title": "Promotional uplift on trade-in quotes per model",
+  "description": "Marketing wants to pay a percentage more for selected models for a limited time (e.g. +10% for iPhone 13 until the end of the month). Pricing staff set it in the pricing admin.",
+  "acceptanceCriteria": [
+    "Given a model has an active uplift of N%, when a customer gets a quote, then the price is the normal quote increased by N%, rounded down to a whole dollar.",
+    "Given the uplift end date has passed, when a customer gets a quote, then no uplift is applied.",
+    "Pricing staff can set an uplift between 0 and 25% with an end date in the pricing admin."
+  ],
+  "riskTier": "high",
+  "kbRefs": ["domain.trade-in-quotes", "features.admin-pricing"]
+}
