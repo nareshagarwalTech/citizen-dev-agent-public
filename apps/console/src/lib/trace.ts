@@ -98,6 +98,7 @@ const ACTION_TITLE: Record<string, string> = {
   rejected: "Rejected",
   discarded: "Discarded",
   split: "Split into smaller requests",
+  picked_up_from_board: "Picked up from the board",
   build_started: "Build dispatched to GitHub Actions",
   fixing_bug: "Bug-fix build dispatched",
   pr_opened: "Pull request opened, request moved to code review",
