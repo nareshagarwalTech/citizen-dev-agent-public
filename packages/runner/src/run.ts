@@ -107,6 +107,8 @@ export async function runWorkItem(item: WorkItem, options: RunOptions): Promise<
       await execOrThrow("git", ["checkout", options.baseBranch], options.repoDir);
     }
     const baseRef = await execOrThrow("git", ["rev-parse", "HEAD"], options.repoDir);
+    // Pinned before the agent runs. A bug fix starts from the agent's own branch, so the rules come from the base branch.
+    const policyRef = await execOrThrow("git", ["rev-parse", "--verify", `${options.baseBranch}^{commit}`], options.repoDir);
 
     if (item.riskTier === "high" && !item.planApprovedBy) {
       phase("escalated", "High-risk story needs a tech lead to approve the plan before the agent builds it.");
@@ -132,7 +134,7 @@ export async function runWorkItem(item: WorkItem, options: RunOptions): Promise<
     attempts = 1;
     for (;;) {
       phase("gates", `attempt ${attempts}`);
-      gates = await timed("gatesMs", () => runGates(item, { repoDir: options.repoDir, baseRef, maxFilesChanged: options.maxFilesChanged, runE2e: options.runE2e }));
+      gates = await timed("gatesMs", () => runGates(item, { repoDir: options.repoDir, baseRef, policyRef, maxFilesChanged: options.maxFilesChanged, runE2e: options.runE2e }));
       for (const g of gates) emit({ type: "gate", at: now(), name: g.name, passed: g.passed, detail: g.detail });
       if (allPassed(gates) || attempts > options.maxFixAttempts || !turn.sessionId) break;
       if (costUsd >= options.maxBudgetUsd) {
