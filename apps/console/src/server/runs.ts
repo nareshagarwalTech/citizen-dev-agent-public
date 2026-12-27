@@ -1,13 +1,13 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, ne } from "drizzle-orm";
 import { workItemSchema, type RunEvent, type WorkItem } from "@cda/runner/schemas";
 import type { Db } from "@/db/client";
 import { requestEvents, requests, runEvents, runs, type RequestRow } from "@/db/schema";
 import { getEnv } from "@/lib/env";
 import { audit } from "./audit";
-import { actionsReport, actionsRunState, agentBranch, runMetaFromPr } from "./github";
+import { actionsReport, actionsRunState, type ActionsReport, agentBranch, runMetaFromPr } from "./github";
 import { actorText, CLAUDE, setStage, type Actor } from "./request-events";
 import { getTracker } from "./tracker";
 import { parseBuildQuestions, questionsNote } from "@/lib/build-questions";
@@ -241,6 +241,30 @@ export async function recentRuns(db: Db, limit = 30) {
   return db.select().from(runs).orderBy(desc(runs.startedAt)).limit(limit);
 }
 
+type RunRow = typeof runs.$inferSelect;
+
+/** What identifies this build's workflow run in GitHub, and whether another build could be mistaken for it. */
+async function buildIdentity(db: Db, run: RunRow): Promise<{ id: string; startedAt: Date; alone: boolean }> {
+  const [other] = await db
+    .select({ id: runs.id })
+    .from(runs)
+    .where(and(eq(runs.mode, "github"), ne(runs.id, run.id), gte(runs.startedAt, new Date(run.startedAt.getTime() - 2 * 60_000))))
+    .limit(1);
+  return { id: run.id, startedAt: run.startedAt, alone: !other };
+}
+
+/** A report that names a pull request on another story's branch is not this build's, whatever run it came from. */
+export function reportBelongsTo(workItem: Pick<WorkItem, "key" | "branch">, report: ActionsReport): boolean {
+  if (!report.metrics?.prUrl) return true;
+  const branch = report.metrics.branch ?? "";
+  return workItem.branch ? branch === workItem.branch : branch.startsWith(`agent/${workItem.key}-`);
+}
+
+async function ownReport(workItem: WorkItem, workflowRunId: number): Promise<ActionsReport | null> {
+  const report = await actionsReport(workflowRunId).catch(() => null);
+  return report && reportBelongsTo(workItem, report) ? report : null;
+}
+
 const lastActionsCheck = new Map<string, number>();
 
 /**
@@ -256,12 +280,12 @@ export async function refreshActionsRun(db: Db, runId: string): Promise<void> {
   const [run] = await db.select().from(runs).where(eq(runs.id, runId));
   if (!run || run.mode !== "github" || !ACTIVE_RUN_STATUSES.includes(run.status)) return;
   const branch = run.workItem.branch ?? agentBranch(run.workItem.key, run.workItem.title);
-  const state = await actionsRunState(run.startedAt, branch);
+  const state = await actionsRunState(await buildIdentity(db, run), branch);
   const at = new Date().toISOString();
 
   // A dispatch GitHub accepted but never turned into a workflow run (or one from before the dispatch error fix).
   if (state.status === "unknown" && now - run.startedAt.getTime() > 5 * 60_000) {
-    await recordEvent(db, runId, { type: "message", at, text: "No GitHub Actions run started within 5 minutes of the dispatch." });
+    await recordEvent(db, runId, { type: "message", at, text: "No GitHub Actions run was found for this build." });
     await recordEvent(db, runId, { type: "run_finished", at, status: "failed", costUsd: 0, turns: 0 });
     return;
   }
@@ -278,7 +302,7 @@ export async function refreshActionsRun(db: Db, runId: string): Promise<void> {
   // this run's only if it changed after the run started.
   // The workflow's annotations carry the run's cost, turns, timing, checks and PR, and (without a ready PR) why Claude
   // stopped. The PR it reports wins: a retry may open a new branch when the old one can't be replaced.
-  const report = state.id ? await actionsReport(state.id).catch(() => null) : null;
+  const report = state.id ? await ownReport(run.workItem, state.id) : null;
   const reported = report?.metrics?.prUrl ? { url: report.metrics.prUrl, draft: report.metrics.status !== "pr_opened" } : null;
   const prBranch = reported ? (report?.metrics?.branch ?? branch) : branch;
   const pr = reported ?? (state.pr && (!state.pr.updatedAt || Date.parse(state.pr.updatedAt) >= run.startedAt.getTime()) ? state.pr : null);
@@ -328,9 +352,9 @@ export async function repairStoppedReport(db: Db, requestId: string): Promise<vo
   if (!run || run.mode !== "github" || ACTIVE_RUN_STATUSES.includes(run.status) || run.status === "pr_opened") return;
   if (run.metrics?.agentStatus || repaired.has(run.id)) return moveAskedToQuestions(db, requestId, run);
   repaired.add(run.id);
-  const state = await actionsRunState(run.startedAt, run.workItem.branch ?? agentBranch(run.workItem.key, run.workItem.title));
+  const state = await actionsRunState(await buildIdentity(db, run), run.workItem.branch ?? agentBranch(run.workItem.key, run.workItem.title));
   if (!state.id || state.status !== "completed") return;
-  const report = await actionsReport(state.id).catch(() => null);
+  const report = await ownReport(run.workItem, state.id);
   if (!report?.metrics) return;
   await db
     .update(runs)
