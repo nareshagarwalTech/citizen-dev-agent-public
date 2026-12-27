@@ -23,7 +23,7 @@ const CONSOLE = "apps/console/src";
 const RUNNER = "packages/runner/src";
 const APP = "abc-marketplace";
 
-const RECORD = `${CONSOLE}/server/llm.ts · recordCall(): model, tokens (incl. cache read/write), latency, cost → llm_calls, tagged with the request by withRequest() (AsyncLocalStorage)`;
+const RECORD = `${CONSOLE}/server/llm.ts · recordCall(): model, tokens (incl. cache read/write), latency, cost → llm_calls, tagged with the request by withRequest() (AsyncLocalStorage); with SAVE_PROMPTS on, call-capture.ts · saveExchange() also saves the masked prompt and reply → llm_call_texts for 30 days`;
 const STRUCTURED = "Structured output: output_config.format = zodOutputFormat(<zod schema>) → the API constrains the reply to that JSON schema; the SDK parses it into parsed_output";
 
 /** Model calls the console makes, keyed by the agent name logged in llm_calls (advice:<stage> uses "advice"). */
@@ -62,7 +62,7 @@ export const AGENT_HOOD: Record<string, Hood> = {
     asks: [
       { q: "Why one call and not an agent?", a: "The work is bounded: retrieve, then write. Code controls retrieval, so it's cheaper, faster and testable. An agent loop is used only where the path isn't known in advance (the build)." },
       { q: "How do you stop hallucinated references?", a: "Two ways: the model only sees retrieved docs, and code drops any kbReference that isn't a real document id after the call." },
-      { q: "What's cached?", a: "The system block (skill + rules) is marked cache_control: repeat calls within ~5 minutes read it at about 10% of the input price. Cache read/write tokens are logged per call." },
+      { q: "What's cached?", a: "The system block (skill + rules) is marked cache_control: repeat calls within ~5 minutes read it at the cheaper cache-read price (5% of Sonnet 5.5's input price, 10% of Haiku 5.5's). Cache read/write tokens are logged per call." },
     ],
   },
   critic: {

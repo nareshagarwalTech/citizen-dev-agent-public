@@ -11,6 +11,7 @@ import {
   MessageSquareText,
   Play,
   Receipt,
+  Route,
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
@@ -39,6 +40,7 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Under the hood",
     items: [
+      { href: "/under-the-hood", label: "Follow a request", icon: Route, hint: "What each agent saw, did and scored", roles: ["admin"] },
       { href: "/blueprint", label: "Blueprint", icon: MapIcon, hint: "How it fits together", roles: BUILDERS },
       { href: "/kb", label: "Knowledge", icon: BookOpen, hint: "What grounds the agents" },
       { href: "/evals", label: "Evals", icon: FlaskConical, hint: "Quality, with numbers", roles: BUILDERS },

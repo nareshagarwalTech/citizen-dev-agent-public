@@ -182,6 +182,32 @@ export const llmCalls = pgTable(
   (t) => [index("llm_calls_at_idx").on(t.at), index("llm_calls_request_idx").on(t.requestId)],
 );
 
+/**
+ * What one model call sent and got back, for the under-the-hood view. Secrets and personal data are masked before
+ * saving, long parts are cut, and rows are deleted after 30 days (server/call-capture.ts).
+ */
+export const llmCallTexts = pgTable(
+  "llm_call_texts",
+  {
+    callId: integer("call_id")
+      .primaryKey()
+      .references(() => llmCalls.id, { onDelete: "cascade" }),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    system: text("system").notNull(),
+    input: text("input").notNull(),
+    output: text("output").notNull(),
+    /** Length of each part before it was cut. */
+    chars: jsonb("chars").$type<{ system: number; input: number; output: number }>().notNull(),
+    settings: jsonb("settings").$type<{ maxTokens: number; effort: string | null; structured: boolean; systemCached: boolean }>().notNull(),
+    /** The knowledge search whose sections went into the prompt, when the agent ran one. */
+    retrieval: jsonb("retrieval").$type<RetrievalTrace>(),
+    /** How many secrets and personal details were masked. */
+    hidden: integer("hidden").notNull().default(0),
+  },
+  (t) => [index("llm_call_texts_at_idx").on(t.at)],
+);
+
+export type LlmCallTextRow = typeof llmCallTexts.$inferSelect;
 export type RequestRow = typeof requests.$inferSelect;
 export type LlmCallRow = typeof llmCalls.$inferSelect;
 export type EvalRunRow = typeof evalRuns.$inferSelect;

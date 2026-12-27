@@ -42,8 +42,7 @@ export async function triageFeedback(
   const env = getEnv();
   if (!env.ANTHROPIC_API_KEY) return null;
   const client = new Anthropic();
-  const started = Date.now();
-  const response = await client.messages.parse({
+  const params = {
     model: env.CHAT_MODEL,
     max_tokens: 600,
     output_config: { effort: "low", format: zodOutputFormat(triageSchema) },
@@ -57,8 +56,10 @@ export async function triageFeedback(
         ].join("\n\n"),
       },
     ],
-  });
-  await recordCall(db, "feedback-triage", env.CHAT_MODEL, response.usage, started, response.stop_reason ?? "ok");
+  } satisfies Anthropic.MessageStreamParams;
+  const started = Date.now();
+  const response = await client.messages.parse(params);
+  await recordCall(db, "feedback-triage", env.CHAT_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response });
   const out = response.parsed_output;
   if (!out) return null;
   // Only an id that was offered counts; anything else starts a new group.

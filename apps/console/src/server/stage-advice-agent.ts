@@ -255,23 +255,24 @@ async function writeAdviceFor(db: Db, r: RequestRow, evidence: AdviceEvidence): 
   ].filter(Boolean);
 
   const client = new Anthropic();
+  const params = {
+    model: env.CHAT_MODEL,
+    max_tokens: 4000,
+    output_config: { effort: "low", format: zodOutputFormat(stageAdviceSchema) },
+    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: `<evidence>\n${parts.join("\n\n")}\n</evidence>` }],
+  } satisfies Anthropic.MessageStreamParams;
   const started = Date.now();
   const response = await step(
     `Advice agent (${modelName(env.CHAT_MODEL)}) reviewing the ${stage} evidence`,
     (id) =>
       pipeText(
-        client.messages.stream({
-          model: env.CHAT_MODEL,
-          max_tokens: 4000,
-          output_config: { effort: "low", format: zodOutputFormat(stageAdviceSchema) },
-          system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-          messages: [{ role: "user", content: `<evidence>\n${parts.join("\n\n")}\n</evidence>` }],
-        }),
+        client.messages.stream(params),
         id,
       ).finalMessage(),
     (r) => callDetail(env.CHAT_MODEL, r.usage, started),
   );
-  const costUsd = await recordCall(db, `advice:${stage}`, env.CHAT_MODEL, response.usage, started, response.stop_reason ?? "ok");
+  const costUsd = await recordCall(db, `advice:${stage}`, env.CHAT_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response });
   if (!response.parsed_output) return null;
   const advice: StageAdvice = { ...response.parsed_output, stage, status: r.status, model: env.CHAT_MODEL, costUsd, at: new Date().toISOString(), ...adviceBasis(r, stage, evidence) };
   // Its cost is logged on the LLM calls page (agent advice:<stage>).

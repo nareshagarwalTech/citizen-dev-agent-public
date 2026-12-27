@@ -5,18 +5,25 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { SwitchToButton } from "@/components/acting-as-select";
+import { AdminOnly } from "@/components/admin-only";
+import { Block, CacheDetail, CostDetail, ExchangePreview, HoodDetail, SearchDetail, TextBox } from "@/components/call-detail";
+import { Fold } from "@/components/fold";
 import { PageHeader } from "@/components/page-header";
 import { money, when } from "@/components/status";
 import { getDb } from "@/db/client";
-import { llmCalls, runEvents, runs } from "@/db/schema";
+import { llmCalls, runEvents, runs, type LlmCallTextRow } from "@/db/schema";
 import { requireActor } from "@/lib/auth";
+import { getEnv } from "@/lib/env";
 import { buildTrace, traceTotals, type BuildFacts, type CallFacts, type Lane, type TraceStep } from "@/lib/trace";
-import type { Hood } from "@/lib/trace-hood";
+import { buildTaskPrompt } from "@cda/runner/prompt";
+import { exchangesFor } from "@/server/call-capture";
+import { maskSensitive } from "@/server/input-scanner";
+import { priceOf } from "@/server/llm";
 import { listRequestEvents } from "@/server/request-events";
 import { getRequest } from "@/server/requests";
+import { Scores } from "./scores";
 
-export const metadata: Metadata = { title: "Technical trace" };
+export const metadata: Metadata = { title: "Under the hood" };
 
 /** Admin-only: every call and decision for one request, in order, with what happens under the hood at each step. */
 export default function TracePage({ params }: PageProps<"/requests/[id]/trace">) {
@@ -32,15 +39,7 @@ async function Trace({ params }: Pick<PageProps<"/requests/[id]/trace">, "params
   const { persona } = await requireActor();
   const { id } = await params;
   if (persona.role !== "admin") {
-    return (
-      <div className="space-y-4">
-        <PageHeader icon={Workflow} section="Admin" title="Technical trace" />
-        <div className="card space-y-2 text-sm" role="status">
-          <p>The technical trace is for the platform admin.</p>
-          <SwitchToButton personaId="morgan" label="Switch to Morgan (Platform admin)" />
-        </div>
-      </div>
-    );
+    return <AdminOnly icon={Workflow} title="Under the hood" />;
   }
   const db = await getDb();
   const r = await getRequest(db, id);
@@ -54,6 +53,10 @@ async function Trace({ params }: Pick<PageProps<"/requests/[id]/trace">, "params
   const runEventRows = runRows.length
     ? await db.select().from(runEvents).where(inArray(runEvents.runId, runRows.map((x) => x.id))).orderBy(asc(runEvents.id))
     : [];
+  const texts = await exchangesFor(db, calls.map((c) => c.id));
+  const saving = getEnv().savePrompts;
+  // Rebuilt, not recorded: the runner makes this text from the work item with the same function.
+  const tasks = new Map(runRows.map((x) => [x.id, maskSensitive(buildTaskPrompt(x.workItem)).text]));
   const steps = buildTrace({
     events,
     calls,
@@ -67,16 +70,16 @@ async function Trace({ params }: Pick<PageProps<"/requests/[id]/trace">, "params
       <Link href={`/requests/${r.id}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
         <ChevronLeft aria-hidden className="size-4" /> Back to the request
       </Link>
-      <PageHeader icon={Workflow} section="Admin" title={`Technical trace${key ? ` · ${key}` : ""}`}>
-        Every model call, decision and build step for this request, oldest first. Open a step for the code that ran, what was
-        sent to the model, what guards it, what you can change, and what production would use. Times are US Central.
+      <PageHeader icon={Workflow} section="Under the hood" title={`${key ? `${key}: ` : ""}every step and score`}>
+        Follow this request through each agent, oldest step first. Open a step to see what went to the model, what came back,
+        what the cache and search did, and what it cost. Times are US Central.
       </PageHeader>
 
       <section aria-labelledby="req-h" className="card space-y-2 text-sm">
         <h2 id="req-h" className="font-semibold">
           {r.story?.title ?? "Request"}
         </h2>
-        <p className="text-muted">“{r.text}”</p>
+        <p className="text-muted">“{maskSensitive(r.text).text}”</p>
         <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-4">
           <Stat label="Steps" value={String(steps.length)} />
           <Stat label="Console model calls" value={`${totals.calls} · ${money(totals.modelCostUsd)}`} />
@@ -88,17 +91,36 @@ async function Trace({ params }: Pick<PageProps<"/requests/[id]/trace">, "params
           <Stat label="First to last step" value={totals.elapsedMs === null ? "–" : duration(totals.elapsedMs)} />
         </dl>
         <Legend />
+        <nav aria-label="On this page" className="flex flex-wrap gap-2 pt-1">
+          <a href="#steps" className="btn-quiet">Steps</a>
+          <a href="#scores" className="btn-quiet">How scores were worked out</a>
+          <Link href="/under-the-hood" className="btn-quiet">All requests</Link>
+        </nav>
       </section>
 
-      {steps.length === 0 ? (
-        <p className="text-muted">Nothing recorded for this request yet.</p>
-      ) : (
-        <ol className="relative space-y-3 border-l border-line pl-5" aria-label="Trace steps">
-          {steps.map((s, i) => (
-            <Step key={s.id} s={s} n={i + 1} />
-          ))}
-        </ol>
-      )}
+      <section id="steps" aria-labelledby="steps-h" className="scroll-mt-20 space-y-3">
+        <h2 id="steps-h" className="text-lg font-semibold">
+          Steps
+        </h2>
+        {steps.length === 0 ? (
+          <p className="text-muted">Nothing recorded for this request yet.</p>
+        ) : (
+          <ol className="relative space-y-3 border-l border-line pl-5" aria-label="Trace steps">
+            {steps.map((s, i) => (
+              <Step key={s.id} s={s} n={i + 1} text={s.callId ? texts.get(s.callId) : undefined} saving={saving} task={s.build ? tasks.get(s.build.runId) : undefined} />
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section id="scores" aria-labelledby="scores-h" className="scroll-mt-20 space-y-3">
+        <h2 id="scores-h" className="text-lg font-semibold">
+          How scores were worked out
+        </h2>
+        <Suspense fallback={<p className="text-muted">Working out the scores…</p>}>
+          <Scores r={r} />
+        </Suspense>
+      </section>
     </div>
   );
 }
@@ -133,9 +155,10 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Step({ s, n }: { s: TraceStep; n: number }) {
+function Step({ s, n, text, saving, task }: { s: TraceStep; n: number; text: LlmCallTextRow | undefined; saving: boolean; task: string | undefined }) {
+  const price = s.call ? priceOf(s.call.model) : null;
   return (
-    <li className="relative" data-testid="trace-step" data-lane={s.lane}>
+    <li id={s.id} className="relative scroll-mt-20" data-testid="trace-step" data-lane={s.lane}>
       <span aria-hidden className={`absolute -left-[26px] top-4 size-3 rounded-full ring-2 ring-surface ${LANE[s.lane].dot}`} />
       <article className="card space-y-2">
         <header className="flex flex-wrap items-baseline justify-between gap-2">
@@ -153,10 +176,31 @@ function Step({ s, n }: { s: TraceStep; n: number }) {
         {s.note ? <p className="whitespace-pre-wrap text-sm">{s.note}</p> : null}
         <p className="text-sm">{s.hood.what}</p>
         {s.build ? <BuildDetail b={s.build} /> : null}
-        <details className="rounded-md border border-line p-3 text-sm">
-          <summary className="cursor-pointer font-medium">Under the hood</summary>
+        {s.call && s.callId && price ? (
+          <>
+            <Fold title="What went in and what came back" hint={text ? `${text.hidden ? `${text.hidden} private ${text.hidden === 1 ? "detail" : "details"} hidden` : "Text saved"}` : "Text not saved"}>
+              <ExchangePreview callId={s.callId} agent={s.call.agent} text={text} saving={saving} />
+            </Fold>
+            {text?.retrieval ? (
+              <Fold title="Knowledge search" hint={`${text.retrieval.hits.length} sections went into the prompt`}>
+                <SearchDetail t={text.retrieval} />
+              </Fold>
+            ) : null}
+            <Fold title="Cache and cost" hint={`${s.call.cacheReadTokens ? `${fmt(s.call.cacheReadTokens)} tokens from cache` : "Nothing read from cache"}, ${money(s.call.costUsd)}`}>
+              <CacheDetail c={s.call} price={price} />
+              <CostDetail c={s.call} price={price} />
+            </Fold>
+          </>
+        ) : null}
+        {task ? (
+          <Fold title="The task the build agent was given" hint="Rebuilt from the saved work item">
+            <p className="text-muted">The runner doesn&apos;t send its prompts back. This is the first message, rebuilt with the current template, so an older build may have had slightly different wording.</p>
+            <TextBox label="Build task" text={task} tall />
+          </Fold>
+        ) : null}
+        <Fold title="How this step is built" hint="Code, guards and what production would change">
           <HoodDetail h={s.hood} />
-        </details>
+        </Fold>
       </article>
     </li>
   );
@@ -207,6 +251,11 @@ function BuildDetail({ b }: { b: BuildFacts }) {
           </a>
         </p>
       ) : null}
+      <p>
+        <Link href={`/runs/${b.runId}`} className="text-brand hover:underline">
+          Open the full build log
+        </Link>
+      </p>
       {b.phases.length ? (
         <Block title="Orchestrator phases (run.ts)">
           <ol className="list-decimal space-y-0.5 pl-5">
@@ -236,7 +285,7 @@ function BuildDetail({ b }: { b: BuildFacts }) {
               <summary className="cursor-pointer">Commands run ({b.commands.length})</summary>
               <ul className="mt-1 space-y-0.5 font-mono text-xs">
                 {b.commands.map((c, i) => (
-                  <li key={i}>{c}</li>
+                  <li key={i} className="break-words">{c}</li>
                 ))}
               </ul>
             </details>
@@ -264,58 +313,6 @@ function BuildDetail({ b }: { b: BuildFacts }) {
               </li>
             ))}
           </ul>
-        </Block>
-      ) : null}
-    </div>
-  );
-}
-
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</h4>
-      {children}
-    </div>
-  );
-}
-
-function HoodDetail({ h }: { h: Hood }) {
-  const lists: Array<[string, string[] | undefined, boolean]> = [
-    ["Code path", h.code, true],
-    ["Sent over the wire", h.sent, false],
-    ["Guards", h.guards, false],
-    ["Change at design time (git, reviewed)", h.designTime, false],
-    ["Change at run time (no code change)", h.runTime, false],
-    ["In a production system", h.production, false],
-  ];
-  return (
-    <div className="mt-2 space-y-3">
-      {lists.map(([title, items, mono]) =>
-        items?.length ? (
-          <Block key={title} title={title}>
-            <ul className={`list-disc space-y-1 pl-5 ${mono ? "font-mono text-xs" : ""}`}>
-              {items.map((i) => (
-                <li key={i}>{i}</li>
-              ))}
-            </ul>
-          </Block>
-        ) : null,
-      )}
-      {h.returns ? (
-        <Block title="Returns">
-          <p>{h.returns}</p>
-        </Block>
-      ) : null}
-      {h.asks?.length ? (
-        <Block title="If they ask">
-          <dl className="space-y-2">
-            {h.asks.map((a) => (
-              <div key={a.q}>
-                <dt className="font-medium">{a.q}</dt>
-                <dd className="text-muted">{a.a}</dd>
-              </div>
-            ))}
-          </dl>
         </Block>
       ) : null}
     </div>

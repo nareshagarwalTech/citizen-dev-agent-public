@@ -81,3 +81,36 @@ export function redactPii(text: string): string {
 export function hasSecret(findings: Finding[]): boolean {
   return findings.some((f) => f.kind === "secret");
 }
+
+/** Credentials worth hiding in saved prompts. Wider than SECRETS: hiding too much here costs nothing. */
+const MASKED: RegExp[] = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:[^\s@/]+@/gi, // a URL with a user name and password in it
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // a JSON web token
+  /\b(?:sk|pk|rk|xox[abprs]|glpat|npm)[-_][A-Za-z0-9_-]{16,}/g,
+  /\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*/gi,
+  ...SECRETS.map(([, re]) => new RegExp(re.source, `${re.flags}g`)),
+];
+
+/**
+ * Hides credentials and personal data in text that is about to be saved for people to read (the prompts under the
+ * hood). It works on patterns, so it can hide a harmless long number and can miss a secret with an unusual shape.
+ */
+export function maskSensitive(text: string): { text: string; hidden: number } {
+  let hidden = 0;
+  let out = text;
+  for (const re of MASKED) {
+    out = out.replace(re, () => {
+      hidden++;
+      return "[secret removed]";
+    });
+  }
+  for (const [rule, re, valid] of PII) {
+    out = out.replace(re, (m) => {
+      if (!valid(m)) return m;
+      hidden++;
+      return `[${rule} removed]`;
+    });
+  }
+  return { text: out, hidden };
+}

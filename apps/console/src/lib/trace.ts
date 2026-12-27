@@ -50,6 +50,8 @@ export type TraceStep = {
   note: string | null;
   stage: { from: string | null; to: string | null } | null;
   call: CallFacts | null;
+  /** The llm_calls row, to look up what the call sent and got back. */
+  callId?: number;
   build: BuildFacts | null;
   hood: Hood;
 };
@@ -223,6 +225,7 @@ export function buildFacts(run: TraceInput["runs"][number]): BuildFacts {
 export function buildTrace(input: TraceInput): TraceStep[] {
   const steps: TraceStep[] = input.calls.map((c) => ({
     id: `call-${c.id}`,
+    callId: c.id,
     at: c.at,
     lane: "agent",
     title: agentTitle(c.agent),

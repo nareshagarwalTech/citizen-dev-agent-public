@@ -147,7 +147,7 @@ async function RequestDetail({ params, searchParams }: Pick<PageProps<"/requests
           </Link>
           {persona.role === "admin" ? (
             <Link href={`/requests/${r.id}/trace`} className="text-brand hover:underline">
-              Technical trace (every call, under the hood)
+              Under the hood: every call, trace and score
             </Link>
           ) : null}
         </nav>

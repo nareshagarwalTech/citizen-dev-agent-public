@@ -99,6 +99,13 @@
       "when": 1796335714551,
       "tag": "0013_run_metrics_llm_request",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798347846374,
+      "tag": "0014_llm_call_texts",
+      "breakpoints": true
     }
   ]
 }
