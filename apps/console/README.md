@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Citizen Dev console
 
-## Getting Started
+The web app where people bring an idea or a bug, approve each step, and follow Claude as it builds. For what the whole
+product does, see the [main README](../../README.md).
 
-First, run the development server:
+## Run it
+
+From the repository root, with Node 22 or later:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+cd apps/console
+npm run dev -- -p 3300
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3300. Without any settings it uses an embedded database under `~/.citizen-dev-agent` and the local
+passcode in `src/lib/env.ts`. Drafting and building need `ANTHROPIC_API_KEY`. Every setting is described in that file.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Check it
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run typecheck
+npm test
+npm run lint
+```
 
-## Learn More
+## Brand
 
-To learn more about Next.js, take a look at the following resources:
+- **Name:** Citizen Dev. **Promise:** "Ideas become projects. Bugs get fixed." (`TAGLINE` in `src/components/brand.tsx`)
+- **Mark:** an open "C" with a spark arriving in the gap. It is drawn in `src/components/brand.tsx` and
+  `src/app/icon.svg`; the PNG app icons are `src/app/apple-icon.png` and `public/app-icon-*.png`. Change them together.
+- **Colours:** variables at the top of `src/app/globals.css`, for light and dark. Use `brand` for actions and `spark`
+  only for the logo and ideas; `ok`, `warn` and `danger` always mean a status.
+- **Type:** Bricolage Grotesque for headings (`font-display`), Geist for everything else.
+- **Words:** say what happens and who decides. Never promise that something ships without a person approving it.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Screens and devices
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Tailwind CSS 4 sets the oldest supported browsers: Safari 16.4, Chrome 111 and Firefox 128. Below the `lg` width the
+sidebar becomes a menu, and below `md` the board stacks its stages. Touch screens get 44px controls and 16px fields.

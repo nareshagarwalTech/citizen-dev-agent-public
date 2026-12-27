@@ -52,9 +52,8 @@ async function Run({ params }: Pick<PageProps<"/runs/[id]">, "params">) {
       <details className="card text-sm">
         <summary className="cursor-pointer font-medium">What the agent was given ({item.key})</summary>
         <pre className="mt-3 whitespace-pre-wrap font-mono text-xs text-muted">
-          {item.description}
-          {"\n\n"}
-          {item.acceptanceCriteria.map((c, i) => `AC${i + 1}: ${c}`).join("\n")}
+          {/* One trimmed string: browsers drop a newline right after <pre>, which breaks hydration. */}
+          {`${item.description}\n\n${item.acceptanceCriteria.map((c, i) => `AC${i + 1}: ${c}`).join("\n")}`.trim()}
         </pre>
       </details>
       <LiveTrace runId={run.id} />

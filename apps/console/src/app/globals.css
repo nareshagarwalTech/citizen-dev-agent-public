@@ -1,13 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f6f6f9;
+  --background: #f5f7fb;
   --surface: #ffffff;
-  --foreground: #10121c;
-  --muted: #5d6274;
-  --line: #e4e5ec;
-  --brand: #4f46e5;
-  --brand-2: #9333ea;
+  --foreground: #0f1729;
+  --muted: #56607a;
+  --line: #dfe4ee;
+  --brand: #1d4fd7;
+  /* The logo's two colours: the same in light and dark. */
+  --mark: #1d4fd7;
+  --spark: #ffb81c;
   --brand-contrast: #ffffff;
   --danger: #c0262d;
   --ok: #0a7a4b;
@@ -17,14 +19,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0b11;
-    --surface: #12141d;
+    --background: #0a0f1c;
+    --surface: #121929;
     --foreground: #e8eaf2;
     --muted: #9aa0b4;
-    --line: #252836;
-    --brand: #8f8cff;
-    --brand-2: #c084fc;
-    --brand-contrast: #0a0b11;
+    --line: #26304a;
+    --brand: #8ab0ff;
+    --brand-contrast: #0a0f1c;
     --danger: #ff7b72;
     --ok: #4ade80;
     --warn: #fbbf24;
@@ -39,20 +40,18 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-brand: var(--brand);
-  --color-brand-2: var(--brand-2);
+  --color-spark: var(--spark);
   --color-brand-contrast: var(--brand-contrast);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 body {
-  background:
-    radial-gradient(1200px 500px at 85% -10%, color-mix(in oklab, var(--brand) 7%, transparent), transparent 70%),
-    var(--background);
-  background-attachment: fixed;
+  background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
   font-feature-settings: "ss01", "cv11";
@@ -66,6 +65,9 @@ body {
   :focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 2px;
+  }
+  h1 {
+    font-family: var(--font-display);
   }
   h2 {
     letter-spacing: -0.01em;
@@ -89,12 +91,10 @@ body {
 @layer components {
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-brand-contrast transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50;
-    background: linear-gradient(180deg, color-mix(in oklab, var(--brand) 92%, white), var(--brand));
-    box-shadow: 0 1px 2px rgb(16 24 40 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.15);
+    background: var(--brand);
   }
   .btn:hover:not(:disabled) {
-    filter: brightness(1.06);
-    box-shadow: 0 4px 14px color-mix(in oklab, var(--brand) 30%, transparent);
+    background: color-mix(in oklab, var(--brand) 88%, var(--foreground));
   }
   .btn-quiet {
     @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium text-foreground shadow-[0_1px_2px_rgb(16_24_40/0.05)] transition hover:border-foreground/20 hover:bg-background disabled:opacity-50;
@@ -117,22 +117,27 @@ body {
 }
 
 .brand-mark {
-  background: linear-gradient(135deg, #6366f1, #9333ea);
+  background: var(--mark);
 }
-.brand-text {
-  background: linear-gradient(90deg, var(--brand), var(--brand-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-/* The sign-in page marks itself; hide the app frame (sidebar, mobile bar) and give it a softer backdrop. */
+/* The sign-in page marks itself; hide the app frame (sidebar, mobile bar) so it stands alone. */
 body:has([data-auth-page]) .app-frame {
   display: none;
 }
-body:has([data-auth-page]) {
-  background:
-    radial-gradient(600px 400px at 50% 0%, color-mix(in oklab, var(--brand) 14%, transparent), transparent 70%),
-    var(--background);
+
+/* Touch screens: controls big enough for a thumb, and 16px fields so iPhones don't zoom the page on focus. */
+@media (pointer: coarse) {
+  .btn,
+  .btn-quiet,
+  summary {
+    min-height: 44px;
+  }
+  .field,
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+  select,
+  textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
 }
 
 /* The blinking caret at the end of text Claude is still writing. */

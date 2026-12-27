@@ -170,7 +170,7 @@ async function RequestDetail({ params, searchParams }: Pick<PageProps<"/requests
           ) : null}
         </div>
         <h1 className="text-2xl font-semibold tracking-tight">{s?.title ?? "New request"}</h1>
-        <blockquote className="border-l-2 border-line pl-3 text-sm text-muted">
+        <blockquote className="whitespace-pre-line border-l-2 border-line pl-3 text-sm text-muted">
           “{r.text}” <span className="whitespace-nowrap">- {r.requester}, {when(r.createdAt)}</span>
         </blockquote>
       </div>

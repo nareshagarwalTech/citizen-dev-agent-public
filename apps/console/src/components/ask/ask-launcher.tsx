@@ -32,7 +32,7 @@ export function AskLauncher() {
     <>
       {mounted ? (
         <section
-          className={`app-frame fixed inset-0 z-50 flex-col overflow-hidden bg-surface sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[min(680px,calc(100vh-8rem))] sm:w-[440px] sm:rounded-2xl sm:border sm:border-line sm:shadow-[0_24px_64px_rgb(16_24_40/0.22)] ${
+          className={`app-frame fixed inset-0 z-50 flex-col overflow-hidden bg-surface sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[min(680px,calc(100dvh-8rem))] sm:w-[440px] sm:rounded-2xl sm:border sm:border-line sm:shadow-[0_24px_64px_rgb(16_24_40/0.22)] ${
             open ? "ask-panel-in flex" : "hidden"
           }`}
           role="dialog"
@@ -40,7 +40,7 @@ export function AskLauncher() {
           aria-hidden={!open}
           data-testid="ask-panel"
         >
-          <header className="flex items-center gap-2.5 bg-gradient-to-r from-brand to-brand-2 px-4 py-3 text-white">
+          <header className="flex items-center gap-2.5 brand-mark px-4 py-3 text-white">
             <MessagesSquare size={18} aria-hidden="true" />
             <div className="min-w-0 flex-1 leading-tight">
               <p className="text-sm font-semibold">Ask Claude</p>
@@ -64,7 +64,7 @@ export function AskLauncher() {
           setOpen((o) => !o);
           setMounted(true);
         }}
-        className={`app-frame brand-mark fixed bottom-6 right-6 z-40 inline-flex size-14 items-center justify-center rounded-full text-white shadow-[0_12px_32px_rgb(79_70_229/0.45)] transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+        className={`app-frame brand-mark fixed bottom-6 right-6 z-40 inline-flex size-14 items-center justify-center rounded-full text-white shadow-[0_8px_24px_rgb(15_23_41/0.25)] transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
           open ? "max-sm:hidden" : ""
         }`}
         aria-label={open ? "Close Ask" : "Ask Claude"}

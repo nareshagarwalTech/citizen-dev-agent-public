@@ -57,7 +57,7 @@ describe("Ask lookup labels", () => {
 describe("menu by role", () => {
   const labels = (role: Parameters<typeof navFor>[0]) => navFor(role).flatMap((g) => g.items.map((i) => i.label));
   it("keeps a requester's menu short", () => {
-    expect(labels("requester")).toEqual(["Board", "My queue", "Blueprint", "Knowledge"]);
+    expect(labels("requester")).toEqual(["Board", "My queue", "Knowledge"]);
   });
   it("gives the product owner the feedback inbox", () => {
     expect(labels("product_owner")).toContain("Feedback");

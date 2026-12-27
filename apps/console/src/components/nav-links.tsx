@@ -39,7 +39,7 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Under the hood",
     items: [
-      { href: "/blueprint", label: "Blueprint", icon: MapIcon, hint: "How it fits together" },
+      { href: "/blueprint", label: "Blueprint", icon: MapIcon, hint: "How it fits together", roles: BUILDERS },
       { href: "/kb", label: "Knowledge", icon: BookOpen, hint: "What grounds the agents" },
       { href: "/evals", label: "Evals", icon: FlaskConical, hint: "Quality, with numbers", roles: BUILDERS },
       { href: "/agents", label: "Agents", icon: Bot, hint: "Who does what", roles: ["product_owner", "tech_lead", "developer"] },
@@ -90,7 +90,7 @@ function NavList({ pathname, role, counts }: { pathname: string | null; role: Ro
                     href={item.href}
                     title={`${item.label}: ${item.hint}${count ? ` (${count} waiting)` : ""}`}
                     aria-current={active ? "page" : undefined}
-                    className={`group relative flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors group-data-[collapsed=true]/side:justify-center group-data-[collapsed=true]/side:px-0 ${
+                    className={`group relative flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors max-lg:min-h-11 group-data-[collapsed=true]/side:justify-center group-data-[collapsed=true]/side:px-0 ${
                       active ? "bg-brand/10 font-medium text-brand" : "text-muted hover:bg-foreground/[0.04] hover:text-foreground"
                     }`}
                   >
@@ -99,7 +99,7 @@ function NavList({ pathname, role, counts }: { pathname: string | null; role: Ro
                     <span className="flex-1 group-data-[collapsed=true]/side:sr-only">{item.label}</span>
                     {count ? (
                       <span
-                        className="min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] font-semibold leading-5 text-white group-data-[collapsed=true]/side:absolute group-data-[collapsed=true]/side:right-1 group-data-[collapsed=true]/side:top-0.5 group-data-[collapsed=true]/side:min-w-4 group-data-[collapsed=true]/side:px-1 group-data-[collapsed=true]/side:text-[10px] group-data-[collapsed=true]/side:leading-4"
+                        className="min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] font-semibold leading-5 text-brand-contrast group-data-[collapsed=true]/side:absolute group-data-[collapsed=true]/side:right-1 group-data-[collapsed=true]/side:top-0.5 group-data-[collapsed=true]/side:min-w-4 group-data-[collapsed=true]/side:px-1 group-data-[collapsed=true]/side:text-[10px] group-data-[collapsed=true]/side:leading-4"
                         aria-label={`${count} waiting`}
                       >
                         {count > 99 ? "99+" : count}
