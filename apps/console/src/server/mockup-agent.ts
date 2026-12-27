@@ -46,10 +46,7 @@ export async function draftMockup(
   const tokens = css.match(/:root\s*{[^}]*}/)?.[0] ?? "";
 
   const client = new Anthropic();
-  const started = Date.now();
-  const response = await step(
-    `Mockup agent (${modelName(env.STORY_MODEL)}) drawing the screen`,
-    (id) => pipeText(client.messages.stream({
+  const params = {
     model: env.STORY_MODEL,
     max_tokens: 16_000,
     output_config: { effort: "low", format: zodOutputFormat(mockupOutputSchema) },
@@ -67,10 +64,14 @@ export async function draftMockup(
         ].join("\n"),
       },
     ],
-  }), id).finalMessage(),
+  } satisfies Anthropic.MessageStreamParams;
+  const started = Date.now();
+  const response = await step(
+    `Mockup agent (${modelName(env.STORY_MODEL)}) drawing the screen`,
+    (id) => pipeText(client.messages.stream(params), id).finalMessage(),
     (r) => `${r.parsed_output?.screenTitle ?? "Preview"} · ${callDetail(env.STORY_MODEL, r.usage, started)}`,
   );
-  const costUsd = await recordCall(db, "mockup", env.STORY_MODEL, response.usage, started, response.stop_reason ?? "ok");
+  const costUsd = await recordCall(db, "mockup", env.STORY_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response });
   const out = response.parsed_output;
   if (!out) throw new Error("The mockup agent returned no preview.");
   return {

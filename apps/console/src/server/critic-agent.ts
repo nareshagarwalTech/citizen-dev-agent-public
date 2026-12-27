@@ -45,10 +45,7 @@ export function verdictOf(c: Pick<Critique, "scores" | "issues">): Critique["ver
 export async function critiqueStory(db: Db, story: StoryDraft, knowledge: KbHit[], request?: string): Promise<Critique> {
   const env = getEnv();
   const client = new Anthropic();
-  const started = Date.now();
-  const response = await step(
-    `Reviewer agent (${modelName(env.CHAT_MODEL)}) checking the draft`,
-    (id) => pipeText(client.messages.stream({
+  const params = {
     model: env.CHAT_MODEL,
     max_tokens: 3000,
     output_config: { effort: "low", format: zodOutputFormat(critiqueSchema) },
@@ -63,10 +60,14 @@ export async function critiqueStory(db: Db, story: StoryDraft, knowledge: KbHit[
         ].join("\n\n"),
       },
     ],
-  }), id).finalMessage(),
+  } satisfies Anthropic.MessageStreamParams;
+  const started = Date.now();
+  const response = await step(
+    `Reviewer agent (${modelName(env.CHAT_MODEL)}) checking the draft`,
+    (id) => pipeText(client.messages.stream(params), id).finalMessage(),
     (r) => `${r.parsed_output && verdictOf(r.parsed_output) === "ready" ? "Ready" : "Needs work"} · ${callDetail(env.CHAT_MODEL, r.usage, started)}`,
   );
-  const costUsd = await recordCall(db, "critic", env.CHAT_MODEL, response.usage, started, response.stop_reason ?? "ok");
+  const costUsd = await recordCall(db, "critic", env.CHAT_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response });
   if (!response.parsed_output) throw new Error("The reviewer agent returned no verdict.");
   return { ...response.parsed_output, verdict: verdictOf(response.parsed_output), model: env.CHAT_MODEL, costUsd };
 }

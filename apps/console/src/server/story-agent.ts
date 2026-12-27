@@ -42,10 +42,7 @@ export async function draftStory(
 
   const skill = await step("Loading the write-story skill from the app repo", () => loadSkill());
   const client = new Anthropic();
-  const started = Date.now();
-  const response = await step(
-    `Story agent (${modelName(env.STORY_MODEL)}) writing the story`,
-    (id) => pipeText(client.messages.stream({
+  const params = {
     model: env.STORY_MODEL,
     max_tokens: 8000,
     output_config: { effort: "medium", format: zodOutputFormat(storyAgentOutputSchema) },
@@ -90,11 +87,15 @@ export async function draftStory(
         ].join("\n"),
       },
     ],
-  }), id).finalMessage(),
+  } satisfies Anthropic.MessageStreamParams;
+  const started = Date.now();
+  const response = await step(
+    `Story agent (${modelName(env.STORY_MODEL)}) writing the story`,
+    (id) => pipeText(client.messages.stream(params), id).finalMessage(),
     (r) => `${r.parsed_output?.kind === "questions" ? "Has questions for you" : "Story drafted"} · ${callDetail(env.STORY_MODEL, r.usage, started)}`,
   );
 
-  const costUsd = await recordCall(db, "story", env.STORY_MODEL, response.usage, started, response.stop_reason ?? "ok");
+  const costUsd = await recordCall(db, "story", env.STORY_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response, retrieval: toTrace(explanation) });
   if (response.stop_reason === "refusal") {
     throw new Error("The story agent declined this request. A person needs to write this story.");
   }

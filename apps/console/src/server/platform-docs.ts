@@ -4,7 +4,7 @@ import { AGENT_HOOD, BUILD_HOOD, EVENT_HOOD, type Hood } from "@/lib/trace-hood"
 
 /**
  * The platform's own technical reference as searchable entries, built from the same data as the Architecture page
- * and the Technical trace (lib/architecture.ts, lib/trace-hood.ts), plus measured facts and known gaps. Ask searches
+ * and the Under the hood pages (lib/architecture.ts, lib/trace-hood.ts), plus measured facts and known gaps. Ask searches
  * it with the platform_architecture tool, so technical questions are answered from what the code says.
  */
 export type PlatformDoc = { id: string; title: string; href: string; text: string; /** Reference lines naming file · function, checked against the code index. */ code?: string[] };
@@ -69,7 +69,7 @@ const ASK_SOURCES = `Ask (this chat) answers from two separate knowledge stores,
 2. Technical reference (the "tech chat" knowledge: how this platform itself works). Not in a database: it is code in
    the citizen-dev-agent repo, bundled into the deployed app and searched in memory. Two parts:
    a) the hand-written reference: apps/console/src/lib/architecture.ts (STEPS, AGENT_ARCH, PLATFORM; the Architecture
-      page), apps/console/src/lib/trace-hood.ts (AGENT_HOOD, BUILD_HOOD, EVENT_HOOD; the Technical trace) and
+      page), apps/console/src/lib/trace-hood.ts (AGENT_HOOD, BUILD_HOOD, EVENT_HOOD; Under the hood) and
       apps/console/src/server/platform-docs.ts (facts, gaps), turned into entries by platformDocs() and keyword-searched
       by searchPlatformDocs(). Tool: platform_architecture.
    b) the code index: apps/console/scripts/code-index.ts parses the console, runner and kb-package source with the

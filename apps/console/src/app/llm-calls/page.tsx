@@ -11,7 +11,7 @@ import { HowItWorks } from "@/components/how-it-works";
 import { GUIDES } from "@/lib/screen-guides";
 import { PRICES } from "@/server/llm";
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireActor } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "LLM calls" };
 
@@ -35,7 +35,7 @@ const td = "px-3 py-2 tabular-nums";
 
 async function Calls() {
   await connection();
-  await requireUser();
+  const { persona } = await requireActor();
   const db = await getDb();
   const [byAgent, recent, [build]] = await Promise.all([
     db
@@ -194,7 +194,15 @@ async function Calls() {
               {recent.map((c) => (
                 <tr key={c.id} className="border-b border-line last:border-0">
                   <td className="px-3 py-1.5 text-muted">{when(c.at)}</td>
-                  <td className="px-3 py-1.5">{c.agent}</td>
+                  <td className="px-3 py-1.5">
+                    {persona.role === "admin" ? (
+                      <Link href={`/under-the-hood/calls/${c.id}`} className="text-brand hover:underline">
+                        {c.agent}
+                      </Link>
+                    ) : (
+                      c.agent
+                    )}
+                  </td>
                   <td className="px-3 py-1.5 font-mono">{c.model}</td>
                   <td className="px-3 py-1.5 tabular-nums">{c.inputTokens}</td>
                   <td className="px-3 py-1.5 tabular-nums">{c.outputTokens}</td>

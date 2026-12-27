@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { Db } from "@/db/client";
 import { eq, sql } from "drizzle-orm";
 import { llmCalls } from "@/db/schema";
+import { saveExchange, type CallExchange } from "./call-capture";
 
 /** List prices, USD per million tokens (prompts under 200K). One table, so every agent costs calls the same way. */
 export const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
@@ -16,8 +17,13 @@ export type Usage = {
   cache_creation_input_tokens?: number | null;
 };
 
+/** A model's list prices. A model missing from the table is priced as Sonnet 5.5. */
+export function priceOf(model: string) {
+  return PRICES[model] ?? PRICES["claude-sonnet-5-5"];
+}
+
 export function costOf(model: string, u: Usage): number {
-  const p = PRICES[model] ?? PRICES["claude-sonnet-5-5"];
+  const p = priceOf(model);
   return (
     (u.input_tokens * p.input +
       u.output_tokens * p.output +
@@ -37,10 +43,13 @@ export function withRequest<T>(requestId: string, work: () => Promise<T>): Promi
   return currentRequest.run(requestId, work);
 }
 
-/** Logs one model call (for the LLM calls page) and returns its cost. Logging never breaks the caller. */
-export async function recordCall(db: Db, agent: string, model: string, usage: Usage, startedAt: number, outcome = "ok"): Promise<number> {
+/**
+ * Logs one model call (for the LLM calls page) and returns its cost. With `exchange`, what was sent and what came back
+ * is saved too, masked, for the under-the-hood view. Logging never breaks the caller.
+ */
+export async function recordCall(db: Db, agent: string, model: string, usage: Usage, startedAt: number, outcome = "ok", exchange?: CallExchange): Promise<number> {
   const costUsd = costOf(model, usage);
-  await db
+  const rows = await db
     .insert(llmCalls)
     .values({
       agent,
@@ -54,7 +63,11 @@ export async function recordCall(db: Db, agent: string, model: string, usage: Us
       costUsd,
       outcome,
     })
-    .catch(() => undefined);
+    .returning({ id: llmCalls.id })
+    .catch(() => []);
+  if (exchange && rows.length) {
+    await saveExchange(db, rows[0].id, exchange).catch((error) => console.error(JSON.stringify({ level: "error", context: "llm.saveExchange", agent, message: String(error).slice(0, 200) })));
+  }
   return costUsd;
 }
 

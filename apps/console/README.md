@@ -24,6 +24,13 @@ npm test
 npm run lint
 ```
 
+## Under the hood
+
+The platform admin can open **Follow a request** to see what each agent was sent, what came back, what the cache and
+search did, and how each score was worked out. Prompts and replies are saved masked and deleted after 30 days
+(`src/server/call-capture.ts`). Saving is on in development and off in production. Set `SAVE_PROMPTS=1` to turn it on
+there: in the demo, anyone who can sign in can act as the admin, and masking works on patterns, so it can miss a secret.
+
 ## Brand
 
 - **Name:** Citizen Dev. **Promise:** "Ideas become projects. Bugs get fixed." (`TAGLINE` in `src/components/brand.tsx`)

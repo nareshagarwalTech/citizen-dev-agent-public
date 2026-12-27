@@ -42,6 +42,11 @@ const schema = z.object({
   /** Where stories and bugs live: GitHub Issues in the app repo, Jira, or only the console. */
   TRACKER: z.enum(["github", "jira", "local"]).optional(),
   GITHUB_WEBHOOK_SECRET: optional,
+  /**
+   * Save what each agent sent and got back (masked, 30 days) for the under-the-hood view. Unset: on in development,
+   * off in production, because prompts can hold customer text and anyone signed in to the demo can act as the admin.
+   */
+  SAVE_PROMPTS: z.enum(["0", "1"]).optional(),
 });
 
 export type Env = Omit<z.infer<typeof schema>, "TRACKER"> & {
@@ -52,6 +57,7 @@ export type Env = Omit<z.infer<typeof schema>, "TRACKER"> & {
   runsDir: string;
   pgliteDir: string;
   jiraEnabled: boolean;
+  savePrompts: boolean;
 };
 
 const DEV_DEFAULTS = {
@@ -80,6 +86,7 @@ export function getEnv(): Env {
     runsDir: path.join(e.CDA_DATA_DIR, "runs"),
     pgliteDir: e.PGLITE_DIR ?? path.join(e.CDA_DATA_DIR, "console-db"),
     jiraEnabled: Boolean(e.JIRA_BASE_URL && e.JIRA_EMAIL && e.JIRA_API_TOKEN),
+    savePrompts: e.SAVE_PROMPTS ? e.SAVE_PROMPTS === "1" : process.env.NODE_ENV !== "production",
     // A deployed console has no runner beside it: builds go to GitHub Actions.
     RUN_MODE: process.env.VERCEL ? "github" : e.RUN_MODE,
     TRACKER: e.TRACKER ?? (e.JIRA_BASE_URL && e.JIRA_EMAIL && e.JIRA_API_TOKEN ? "jira" : "local"),

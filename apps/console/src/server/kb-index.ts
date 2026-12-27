@@ -134,14 +134,37 @@ export async function explainSearch(
 export type RetrievalTrace = {
   query: string;
   stages: SearchExplanation["stages"];
-  hits: Array<{ id: string; docTitle: string; heading: string; keyword?: number; vector?: number; fused: number; rerank?: number; score: number }>;
+  hits: Array<{
+    id: string;
+    docTitle: string;
+    heading: string;
+    /** Position (1-based) in each ranking. */
+    keyword?: number;
+    vector?: number;
+    fused: number;
+    rerank?: number;
+    /** The score that decided the final order. */
+    score: number;
+    /** The raw score in each ranking. Missing on searches saved before scores were kept. */
+    scores?: { keyword?: number; vector?: number; fused: number; rerank?: number };
+  }>;
 };
 
 export function toTrace(e: SearchExplanation): RetrievalTrace {
   return {
     query: e.query,
     stages: e.stages,
-    hits: e.final.map((h) => ({ id: h.id, docTitle: h.docTitle, heading: h.heading, keyword: h.keyword?.rank, vector: h.vector?.rank, fused: h.fused.rank, rerank: h.rerank?.rank, score: h.score })),
+    hits: e.final.map((h) => ({
+      id: h.id,
+      docTitle: h.docTitle,
+      heading: h.heading,
+      keyword: h.keyword?.rank,
+      vector: h.vector?.rank,
+      fused: h.fused.rank,
+      rerank: h.rerank?.rank,
+      score: h.score,
+      scores: { keyword: h.keyword?.score, vector: h.vector?.score, fused: h.fused.score, rerank: h.rerank?.score },
+    })),
   };
 }
 
