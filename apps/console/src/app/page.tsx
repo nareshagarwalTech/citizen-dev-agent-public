@@ -1,3 +1,4 @@
+import { StartCards } from "@/components/start-cards";
 import { PageHeader } from "@/components/page-header";
 import { inArray, isNotNull, sql } from "drizzle-orm";
 import Link from "next/link";
@@ -27,6 +28,7 @@ export default function BoardPage() {
       <PageHeader icon={KanbanSquare} section="Work" title="Delivery board">
         Every request, from a business idea to merged code. Highlighted cards are waiting for you.
       </PageHeader>
+      <StartCards />
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
         <Board />
       </Suspense>
@@ -94,11 +96,12 @@ async function Board() {
         </Link>
       ) : null}
       <Kpis rows={rows} persona={persona} buildCost={buildCost} />
-      <div className="flex gap-3 overflow-x-auto pb-3" role="list" aria-label="Stages">
+      {/* Phones: stages stack and empty ones are hidden. From md up: columns that scroll sideways. */}
+      <div className="flex flex-col gap-3 pb-3 md:flex-row md:overflow-x-auto" role="list" aria-label="Stages">
         {BOARD_COLUMNS.map((col) => {
           const cards = rows.filter((r) => col.statuses.includes(r.status));
           return (
-            <section key={col.id} role="listitem" aria-label={col.label} className="w-60 shrink-0 rounded-lg border border-line bg-background/60 p-2">
+            <section key={col.id} role="listitem" aria-label={col.label} className={`rounded-xl border border-line bg-foreground/[0.02] p-2 md:block md:w-60 md:shrink-0 ${cards.length ? "" : "hidden"}`}>
               <header className="mb-2 space-y-1 px-1">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="flex items-center gap-1.5 text-sm font-medium">
@@ -114,7 +117,7 @@ async function Board() {
                 <p className="text-[11px] font-medium text-muted">
                   {col.owner === "agent" ? "Done by Claude" : col.owner ? `Owner: ${ROLE_LABEL[col.owner]}` : "\u00a0"}
                 </p>
-                <p className="text-[11px] leading-snug text-muted" data-testid="stage-guide">
+                <p className="hidden text-[11px] leading-snug text-muted md:block" data-testid="stage-guide">
                   {col.guide}
                 </p>
                 {kpis[col.id] && col.id !== "intake" && col.id !== "done" && col.id !== "attention" ? <StageNumbers k={kpis[col.id]} stage={col.id} /> : null}
@@ -217,7 +220,7 @@ function StageNumbers({ k, stage }: { k: StageKpi; stage: string }) {
   const over = k.overTarget > 0;
   const rate = k.passRate === null ? null : Math.round(k.passRate * 100);
   return (
-    <dl className="space-y-0.5 rounded-md border border-line bg-surface px-2 py-1.5 text-[11px] leading-snug" data-testid="stage-kpis">
+    <dl className="hidden space-y-0.5 rounded-md md:block border border-line bg-surface px-2 py-1.5 text-[11px] leading-snug" data-testid="stage-kpis">
       <div className="flex justify-between gap-2" title={helpText(kpiHelp("waiting", stage))}>
         <dt className="text-muted">Oldest wait</dt>
         <dd className={`tabular-nums ${over ? "font-semibold text-danger" : ""}`}>
@@ -266,13 +269,13 @@ function Kpis({ rows, persona, buildCost }: { rows: RequestRow[]; persona: Perso
     { label: "AI cost so far", value: money(aiCost), hint: "Story, plan and build runs, all requests" },
   ];
   return (
-    <section aria-label="Board at a glance" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" data-testid="kpis">
+    <section aria-label="Board at a glance" className="grid grid-cols-3 gap-2 lg:grid-cols-6" data-testid="kpis">
       {tiles.map((t) => {
         const body = (
           <>
             <span className="block text-xs font-medium text-muted">{t.label}</span>
             <span className={`block text-2xl font-semibold tabular-nums ${t.tone ?? ""}`}>{t.value}</span>
-            <span className="block text-[11px] leading-snug text-muted">{t.hint}</span>
+            <span className="hidden text-[11px] leading-snug text-muted sm:block">{t.hint}</span>
           </>
         );
         return t.href ? (

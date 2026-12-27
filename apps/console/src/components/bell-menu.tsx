@@ -33,7 +33,7 @@ export function BellMenu({ inbox, name, align = "left" }: { inbox: Inbox; name: 
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="relative rounded-lg p-2 text-muted hover:bg-foreground/[0.05] hover:text-foreground"
+        className="relative inline-flex size-11 items-center justify-center rounded-lg lg:size-9 text-muted hover:bg-foreground/[0.05] hover:text-foreground"
         aria-label={total ? `${total} waiting for you` : "Nothing waiting for you"}
         aria-expanded={open}
         aria-haspopup="true"
@@ -41,7 +41,7 @@ export function BellMenu({ inbox, name, align = "left" }: { inbox: Inbox; name: 
       >
         <Bell size={18} aria-hidden="true" className={total ? "motion-safe:animate-[bell-ring_1.2s_ease-in-out_1]" : ""} />
         {total ? (
-          <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white ring-2 ring-surface" aria-hidden="true">
+          <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-brand-contrast ring-2 ring-surface" aria-hidden="true">
             {total > 9 ? "9+" : total}
           </span>
         ) : null}

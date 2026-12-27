@@ -41,13 +41,14 @@ export function AppShell({ persona, nav, bell, mobileBell, children }: { persona
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const sidebar = (rail: boolean) => (
+  const sidebar = (rail: boolean, drawer = false) => (
     <div className="flex h-full flex-col gap-5 px-3 py-5">
       <div className={`flex items-center gap-1 ${rail ? "flex-col" : ""}`}>
         <Link href="/" className="min-w-0 flex-1 rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-brand" aria-label="Citizen Dev home: the board">
           {rail ? <LogoMark size={32} /> : <Wordmark />}
         </Link>
-        {bell}
+        {/* In the slide-in menu the close button sits here; the bell is in the top bar behind it. */}
+        {drawer ? null : bell}
       </div>
       <Link href="/requests/new" className={`btn ${rail ? "mx-auto size-10 p-0" : "mx-1 w-auto"}`} aria-label="New request" title="New request">
         <Plus size={16} aria-hidden="true" /> {rail ? null : "New request"}
@@ -80,7 +81,7 @@ export function AppShell({ persona, nav, bell, mobileBell, children }: { persona
 
       <aside
         data-collapsed={collapsed}
-        className={`app-frame group/side sticky top-0 hidden h-screen shrink-0 border-r border-line bg-surface/70 backdrop-blur transition-[width] duration-200 lg:block ${collapsed ? "w-[4.5rem]" : "w-64"}`}
+        className={`app-frame group/side sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-surface/70 backdrop-blur transition-[width] duration-200 lg:block ${collapsed ? "w-[4.5rem]" : "w-64"}`}
       >
         {sidebar(collapsed)}
       </aside>
@@ -89,17 +90,17 @@ export function AppShell({ persona, nav, bell, mobileBell, children }: { persona
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <button type="button" className="absolute inset-0 bg-black/30 backdrop-blur-[2px]" aria-label="Close menu" onClick={() => setOpen(false)} />
           <div data-collapsed="false" className="group/side absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-surface shadow-xl" onClick={closeOnLink}>
-            <button type="button" onClick={() => setOpen(false)} className="absolute right-3 top-4 z-10 rounded-md p-1.5 text-muted hover:bg-background" aria-label="Close menu">
+            <button type="button" onClick={() => setOpen(false)} className="absolute right-2 top-4 z-10 inline-flex size-11 items-center justify-center rounded-md text-muted hover:bg-background" aria-label="Close menu">
               <X size={18} aria-hidden="true" />
             </button>
-            {sidebar(false)}
+            {sidebar(false, true)}
           </div>
         </div>
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="app-frame sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface/80 px-4 py-2.5 backdrop-blur lg:hidden">
-          <button type="button" onClick={() => setOpen(true)} className="rounded-md p-1.5 text-muted hover:bg-background" aria-label="Open menu" aria-expanded={open}>
+          <button type="button" onClick={() => setOpen(true)} className="-ml-2 inline-flex size-11 items-center justify-center rounded-md text-muted hover:bg-background" aria-label="Open menu" aria-expanded={open}>
             <Menu size={20} aria-hidden="true" />
           </button>
           <Link href="/" aria-label="Citizen Dev home: the board">
@@ -107,12 +108,12 @@ export function AppShell({ persona, nav, bell, mobileBell, children }: { persona
           </Link>
           <div className="flex items-center gap-1">
             {mobileBell}
-            <Link href="/requests/new" className="btn px-2.5 py-1.5" aria-label="New request">
+            <Link href="/requests/new" className="btn size-11 p-0" aria-label="New request">
               <Plus size={16} aria-hidden="true" />
             </Link>
           </div>
         </header>
-        <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+        <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pt-8">
           {children}
         </main>
       </div>
