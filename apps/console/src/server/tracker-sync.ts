@@ -40,10 +40,11 @@ async function runSync(db: Db): Promise<{ started: string[]; skipped: string[] }
       skipped.push(await hold(tracker, issue.key, SECRET_REASON));
       continue;
     }
-    // Flagged text counts as medium risk at least, so the tech lead reads it before any build.
+    // Flagged text, or a story nobody rated, counts as medium risk at least: the tech lead reads it before any build.
     const injection = flags.filter((f) => f.kind === "injection");
     const { acceptanceCriteria, description } = splitCriteria(issue.description);
-    const riskTier = issue.labels.some((l) => /risk[-:]high/.test(l)) ? "high" : injection.length || issue.labels.some((l) => /risk[-:]medium/.test(l)) ? "medium" : "low";
+    const labelled = (["high", "medium", "low"] as const).find((t) => issue.labels.some((l) => new RegExp(`risk[-:]${t}`).test(l)));
+    const riskTier = labelled === "high" ? "high" : labelled === "low" && !injection.length ? "low" : "medium";
     const [existing] = await db.select().from(requests).where(eq(requests.storyKey, issue.key));
     const request: RequestRow =
       existing ??
@@ -70,7 +71,7 @@ async function runSync(db: Db): Promise<{ started: string[]; skipped: string[] }
               kbReferences: [],
               kbUpdatesNeeded: [],
               riskTier,
-              riskReason: injection.length ? "The input scanner flagged the issue's text" : "From the issue's labels",
+              riskReason: injection.length ? "The input scanner flagged the issue's text" : labelled ? "From the issue's labels" : "No risk label on the issue, so the tech lead checks it",
               testNotes: "",
             },
           })
@@ -82,7 +83,11 @@ async function runSync(db: Db): Promise<{ started: string[]; skipped: string[] }
       if (injection.length) await logEvent(db, request.id, SCANNER, "flagged_input", flagText(injection));
       // Same rule as a story approved in the console.
       if (!request.planApprovedBy && (APPROVAL_RULES[tier].techReview || injection.length)) {
-        const why = injection.length ? "The input scanner flagged this story's text, so the tech lead checks it first." : `${tier === "high" ? "High" : "Medium"} risk: the tech lead approves the plan before Claude builds.`;
+        const why = injection.length
+          ? "The input scanner flagged this story's text, so the tech lead checks it first."
+          : !existing && !labelled
+            ? "The issue has no risk label, so the tech lead checks it first."
+            : `${tier === "high" ? "High" : "Medium"} risk: the tech lead approves the plan before Claude builds.`;
         await planFor(db, await setStage(db, request, "tech_review", GITHUB, "picked_up_from_board", { note: why }));
         started.push(issue.key);
         continue;
