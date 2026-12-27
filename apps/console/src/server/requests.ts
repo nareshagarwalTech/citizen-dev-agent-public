@@ -414,7 +414,7 @@ export async function rejectStory(db: Db, persona: Persona, id: string, note?: s
 // ---------------------------------------------------------------------------- tech lead
 
 /** Claude drafts the technical plan the tech lead reviews. Failure leaves the story in tech review with a note. */
-function planFor(db: Db, row: RequestRow): Promise<RequestRow> {
+export function planFor(db: Db, row: RequestRow): Promise<RequestRow> {
   return withRequest(row.id, () => planForRequest(db, row));
 }
 
