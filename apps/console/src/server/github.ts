@@ -103,18 +103,80 @@ export type ActionsRunState = {
   pr: { url: string; draft: boolean; updatedAt?: string | null } | null;
 };
 
-/** Finds the agent workflow run dispatched for this run (by time) and the PR it opened on the branch. */
-export async function actionsRunState(startedAt: Date, branch: string): Promise<ActionsRunState> {
-  const runs = await gh<{ workflow_runs: Array<{ id: number; status: string; conclusion: string | null; html_url: string; created_at: string; event: string; run_started_at?: string; updated_at?: string }> }>(
-    `/actions/runs?event=repository_dispatch&per_page=10`,
-  );
-  const run = runs?.workflow_runs
-    .filter((r) => Date.parse(r.created_at) >= startedAt.getTime() - 60_000)
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))[0];
+type WorkflowRun = { id: number; status: string; conclusion: string | null; html_url: string; created_at: string; display_title?: string; run_started_at?: string; updated_at?: string };
+
+/** Console run ids (see newRunId), e.g. GH-12-20261227034912. */
+const RUN_ID = /(?<![\w-])[A-Z][A-Z0-9]+-\d+-\d{14}(?![\w-])/;
+
+/** The console run id a job log names: GitHub prints each step's environment, and the agent step has RUN_ID. */
+export function runIdFromLog(text: string): string | null {
+  const line = text.split(/\r?\n/).find((l) => /^(?:\S+Z )?\s*RUN_ID: /.test(l));
+  return line?.match(RUN_ID)?.[0] ?? null;
+}
+
+/** Console run id by finished workflow run (null: its log names none). A finished run's log doesn't change. */
+const workflowRunIds = new Map<number, string | null>();
+
+/** Undefined when the log can't be read (yet). */
+async function runIdOfFinished(workflowRunId: number): Promise<string | null | undefined> {
+  const known = workflowRunIds.get(workflowRunId);
+  if (known !== undefined) return known;
+  const jobs = await gh<{ jobs: Array<{ id: number }> }>(`/actions/runs/${workflowRunId}/jobs?per_page=10`);
+  if (!jobs?.jobs.length) return undefined;
+  let found: string | null = null;
+  for (const job of jobs.jobs) {
+    const text = await jobLog(job.id);
+    if (text === null) return undefined;
+    found ??= runIdFromLog(text);
+  }
+  workflowRunIds.set(workflowRunId, found);
+  return found;
+}
+
+/** GitHub can take a moment to publish a finished run's log; after this long, stop waiting for it. */
+const LOG_GRACE_MS = 15 * 60_000;
+
+/**
+ * The workflow run that belongs to a console run. Time alone can't tell builds started close together apart, so a run
+ * counts only when it names this run id: in its title (when the workflow sets `run-name`) or, once finished, in its log.
+ * `alone`: no other build started around the same time, so a run that names nobody can only be this one.
+ */
+async function findWorkflowRun(build: { id: string; startedAt: Date; alone: boolean }): Promise<WorkflowRun | "pending" | null> {
+  const list = await gh<{ workflow_runs: WorkflowRun[] }>(`/actions/runs?event=repository_dispatch&per_page=50`);
+  const candidates = (list?.workflow_runs ?? [])
+    .filter((r) => Date.parse(r.created_at) >= build.startedAt.getTime() - 60_000)
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const titled = (r: WorkflowRun) => r.display_title?.match(RUN_ID)?.[0];
+  const exact = candidates.find((r) => titled(r) === build.id);
+  if (exact) return exact;
+
+  const unnamed: WorkflowRun[] = [];
+  let pending = false;
+  for (const r of candidates.filter((c) => !titled(c))) {
+    if (r.status !== "completed") {
+      unnamed.push(r);
+      pending = true;
+      continue;
+    }
+    const id = await runIdOfFinished(r.id);
+    if (id === build.id) return r;
+    if (id) continue; // another build's
+    if (id === undefined && Date.now() - Date.parse(r.updated_at ?? r.created_at) < LOG_GRACE_MS) pending = true;
+    else unnamed.push(r);
+  }
+  if (build.alone && unnamed.length) return unnamed[0];
+  return pending ? "pending" : null;
+}
+
+/** The state of the agent workflow run for this console run, and the PR open on its branch. */
+export async function actionsRunState(build: { id: string; startedAt: Date; alone: boolean }, branch: string): Promise<ActionsRunState> {
+  const found = await findWorkflowRun(build);
+  const run = found === "pending" ? null : found;
   const owner = getEnv().GITHUB_REPO.split("/")[0];
   const prs = await gh<Array<{ html_url: string; draft: boolean; updated_at?: string }>>(`/pulls?head=${owner}:${encodeURIComponent(branch)}&state=open`);
   return {
-    status: run ? (["queued", "in_progress", "completed"].includes(run.status) ? (run.status as ActionsRunState["status"]) : "in_progress") : "unknown",
+    // "pending": this build's run is one of several still going, and nothing says which yet.
+    status: found === "pending" ? "in_progress" : run ? (["queued", "in_progress", "completed"].includes(run.status) ? (run.status as ActionsRunState["status"]) : "in_progress") : "unknown",
     conclusion: run?.conclusion ?? null,
     htmlUrl: run?.html_url ?? null,
     id: run?.id ?? null,

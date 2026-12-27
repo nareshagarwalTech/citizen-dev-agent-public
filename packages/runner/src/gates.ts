@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { exec, execOrThrow } from "./exec.js";
@@ -24,6 +25,11 @@ export function checkEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.Proces
 export type GateOptions = {
   repoDir: string;
   baseRef: string;
+  /**
+   * Commit to read the protected-path policy from: the base branch as it was before the agent started. A bug fix starts
+   * from an agent branch, which an earlier run may have changed, so baseRef is not enough there. Defaults to baseRef.
+   */
+  policyRef?: string;
   maxFilesChanged: number;
   runE2e: boolean;
   /** Playwright workers for the e2e suite (the CI runner has 2 CPUs; the suite is written to run in parallel). */
@@ -32,7 +38,8 @@ export type GateOptions = {
 
 /**
  * Independent checks after the agent finishes. The orchestrator trusts these, not the agent's own report.
- * The protected-path list is imported from the target repo's hook policy so there is one source of truth.
+ * The protected-path list comes from the target repo's hook policy so there is one source of truth, read from a commit
+ * the agent can't change rather than from the files it just edited.
  */
 export async function runGates(item: WorkItem, options: GateOptions): Promise<Gate[]> {
   const files = await changedFiles(options.repoDir, options.baseRef);
@@ -44,9 +51,7 @@ export async function runGates(item: WorkItem, options: GateOptions): Promise<Ga
     detail: files.length ? `${files.length} files changed` : "The agent changed no files.",
   });
 
-  const policy = (await import(pathToFileURL(path.join(options.repoDir, ".claude/hooks/policy.mjs")).href)) as {
-    PROTECTED_PATHS: RegExp[];
-  };
+  const protectedPaths = await protectedPathsAt(options.repoDir, options.policyRef ?? options.baseRef);
   // drizzle-kit writes its journal and a snapshot with every new migration; the migrator only runs migrations listed
   // in the journal. Those generated files pass when they belong to a migration added in this change.
   const generated = allowedMigrationMeta({
@@ -54,7 +59,7 @@ export async function runGates(item: WorkItem, options: GateOptions): Promise<Ga
     baseJournal: await fileAt(options.repoDir, options.baseRef, JOURNAL),
     newJournal: await readText(path.join(options.repoDir, JOURNAL)),
   });
-  const touchedProtected = files.filter((f) => !generated.has(f) && policy.PROTECTED_PATHS.some((p) => p.test(f)));
+  const touchedProtected = files.filter((f) => !generated.has(f) && protectedPaths.some((p) => p.test(f)));
   gates.push({
     name: "No protected paths",
     passed: touchedProtected.length === 0,
@@ -139,6 +144,30 @@ export async function runGates(item: WorkItem, options: GateOptions): Promise<Ga
   }
 
   return gates;
+}
+
+const HOOKS_DIR = ".claude/hooks";
+
+/**
+ * The protected paths as committed at `ref`. The working tree's copy is never imported: the agent could have emptied the
+ * list, and importing it would run its code in this process, which holds the GitHub token.
+ */
+export async function protectedPathsAt(repoDir: string, ref: string): Promise<RegExp[]> {
+  const files = (await execOrThrow("git", ["ls-tree", "-r", "--name-only", ref, "--", HOOKS_DIR], repoDir)).split("\n").filter(Boolean);
+  const dir = await mkdtemp(path.join(os.tmpdir(), "cda-policy-"));
+  try {
+    // The whole folder, so the policy may import a file next to it.
+    for (const file of files) {
+      const target = path.join(dir, file);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, (await fileAt(repoDir, ref, file)) ?? "");
+    }
+    const policy = (await import(pathToFileURL(path.join(dir, HOOKS_DIR, "policy.mjs")).href)) as { PROTECTED_PATHS?: RegExp[] };
+    if (!Array.isArray(policy.PROTECTED_PATHS)) throw new Error(`${HOOKS_DIR}/policy.mjs at ${ref} has no PROTECTED_PATHS list.`);
+    return policy.PROTECTED_PATHS;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 function e2eCommand(workers = Number(process.env.CDA_E2E_WORKERS) || 2): string[] {
