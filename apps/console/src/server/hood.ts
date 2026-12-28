@@ -1,10 +1,8 @@
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { llmCalls, requests, runs } from "@/db/schema";
-import { AGENTS } from "@/lib/agents";
-
-/** Which agent name each llm_calls row is logged under; stage advice logs one name per stage ("advice:qa"). */
-const LOGGED_AS: Record<string, string> = { ask: "ask", feedback: "feedback-triage", story: "story", critic: "critic", mockup: "mockup", plan: "plan" };
+import { AGENTS, agentModel } from "@/lib/agents";
+import { getEnv } from "@/lib/env";
 
 export type AgentActivity = {
   key: string;
@@ -20,6 +18,7 @@ export type AgentActivity = {
 
 /** Every agent that calls a model from the console, with what it has done so far and its latest call. */
 export async function agentActivity(db: Db): Promise<AgentActivity[]> {
+  // Stage advice logs one name per stage ("advice:qa"): count them together.
   const agent = sql<string>`split_part(${llmCalls.agent}, ':', 1)`;
   const rows = await db
     .select({
@@ -33,10 +32,8 @@ export async function agentActivity(db: Db): Promise<AgentActivity[]> {
     .from(llmCalls)
     .groupBy(agent);
   const latest = rows.length ? await db.select({ id: llmCalls.id, model: llmCalls.model, requestId: llmCalls.requestId }).from(llmCalls).where(inArray(llmCalls.id, rows.map((r) => Number(r.latest)))) : [];
-  const known = [
-    ...AGENTS.filter((a) => LOGGED_AS[a.id]).map((a) => ({ key: LOGGED_AS[a.id], name: a.name, job: a.job, model: a.model })),
-    { key: "advice", name: "Stage advice agent", job: "Reads the evidence for a stage and advises its owner. A person decides.", model: "Claude Haiku 5.5" },
-  ];
+  const env = getEnv();
+  const known = AGENTS.flatMap((a) => (a.loggedAs ? [{ key: a.loggedAs, name: a.name, job: a.job, model: agentModel(a, env) }] : []));
   return known.map((k) => {
     const r = rows.find((x) => x.agent === k.key);
     const l = r && latest.find((x) => x.id === Number(r.latest));

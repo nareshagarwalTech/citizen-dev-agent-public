@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
+import { RUN_LIMITS } from "./limits.js";
 import { effortFor, runWorkItem } from "./run.js";
 import { workItemSchema } from "./schemas.js";
 
@@ -23,13 +24,13 @@ const { values } = parseArgs({
     story: { type: "string" },
     repo: { type: "string" },
     base: { type: "string", default: "main" },
-    model: { type: "string", default: process.env.CDA_MODEL ?? "claude-sonnet-5-5" },
+    model: { type: "string", default: process.env.CDA_MODEL ?? RUN_LIMITS.model },
     // Unset: by risk tier (see effortFor). CDA_EFFORT or --effort pins it for every run.
     effort: { type: "string", default: process.env.CDA_EFFORT || undefined },
-    budget: { type: "string", default: process.env.CDA_MAX_BUDGET_USD ?? "5" },
-    "max-turns": { type: "string", default: "120" },
-    "max-files": { type: "string", default: "20" },
-    "fix-attempts": { type: "string", default: "2" },
+    budget: { type: "string", default: process.env.CDA_MAX_BUDGET_USD ?? String(RUN_LIMITS.budgetUsd) },
+    "max-turns": { type: "string", default: String(RUN_LIMITS.maxTurns) },
+    "max-files": { type: "string", default: String(RUN_LIMITS.maxFilesChanged) },
+    "fix-attempts": { type: "string", default: String(RUN_LIMITS.maxFixAttempts) },
     "no-e2e": { type: "boolean", default: false },
     "no-push": { type: "boolean", default: false },
     "runs-dir": { type: "string", default: "runs" },

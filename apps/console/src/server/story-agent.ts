@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Db } from "@/db/client";
 import { getEnv } from "@/lib/env";
+import { MODEL_CALLS } from "@/lib/model-calls";
 import { readAppFile } from "./app-repo";
 import { recordCall } from "./llm";
 import { callDetail, modelName, pipeText, step } from "./live";
@@ -30,6 +31,7 @@ export async function draftStory(
   },
 ): Promise<StoryAgentResult> {
   const env = getEnv();
+  const model = env[MODEL_CALLS.story.model];
   await step("Checking the knowledge-base index is up to date", () => ensureKbIndexed(db, env.VOYAGE_API_KEY));
   const query = [request.text, ...request.answers.map((a) => a.answer)].join(" ");
   const explanation = await step(
@@ -43,9 +45,9 @@ export async function draftStory(
   const skill = await step("Loading the write-story skill from the app repo", () => loadSkill());
   const client = new Anthropic();
   const params = {
-    model: env.STORY_MODEL,
-    max_tokens: 8000,
-    output_config: { effort: "medium", format: zodOutputFormat(storyAgentOutputSchema) },
+    model,
+    max_tokens: MODEL_CALLS.story.maxTokens,
+    output_config: { effort: MODEL_CALLS.story.effort, format: zodOutputFormat(storyAgentOutputSchema) },
     system: [
       {
         type: "text",
@@ -90,12 +92,12 @@ export async function draftStory(
   } satisfies Anthropic.MessageStreamParams;
   const started = Date.now();
   const response = await step(
-    `Story agent (${modelName(env.STORY_MODEL)}) writing the story`,
+    `Story agent (${modelName(model)}) writing the story`,
     (id) => pipeText(client.messages.stream(params), id).finalMessage(),
-    (r) => `${r.parsed_output?.kind === "questions" ? "Has questions for you" : "Story drafted"} · ${callDetail(env.STORY_MODEL, r.usage, started)}`,
+    (r) => `${r.parsed_output?.kind === "questions" ? "Has questions for you" : "Story drafted"} · ${callDetail(model, r.usage, started)}`,
   );
 
-  const costUsd = await recordCall(db, "story", env.STORY_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response, retrieval: toTrace(explanation) });
+  const costUsd = await recordCall(db, "story", model, response.usage, started, response.stop_reason ?? "ok", { params, response, retrieval: toTrace(explanation) });
   if (response.stop_reason === "refusal") {
     throw new Error("The story agent declined this request. A person needs to write this story.");
   }

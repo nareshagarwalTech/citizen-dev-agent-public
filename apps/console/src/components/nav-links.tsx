@@ -44,7 +44,7 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/blueprint", label: "Blueprint", icon: MapIcon, hint: "How it fits together", roles: BUILDERS },
       { href: "/kb", label: "Knowledge", icon: BookOpen, hint: "What grounds the agents" },
       { href: "/evals", label: "Evals", icon: FlaskConical, hint: "Quality, with numbers", roles: BUILDERS },
-      { href: "/agents", label: "Agents", icon: Bot, hint: "Who does what", roles: ["product_owner", "tech_lead", "developer"] },
+      { href: "/agents", label: "Agent catalog", icon: Bot, hint: "What each agent does and its guardrails", roles: ["product_owner", "tech_lead", "developer"] },
       { href: "/llm-calls", label: "LLM calls", icon: Receipt, hint: "Tokens and cost", roles: ["product_owner", "tech_lead", "developer"] },
       { href: "/security", label: "Security", icon: ShieldCheck, hint: "Controls and attacks", roles: ["tech_lead", "developer"] },
       { href: "/architecture", label: "Architecture", icon: Layers, hint: "Every step and agent, now and in production", roles: ["admin"] },
