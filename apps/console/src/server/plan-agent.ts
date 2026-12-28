@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Db } from "@/db/client";
 import { getEnv } from "@/lib/env";
 import { MODEL_CALLS } from "@/lib/model-calls";
+import { assertDailyBudget } from "./daily-budget";
 import { listAppSourceFiles, readAppFile } from "./app-repo";
 import { ensureKbIndexed, explainSearch, toTrace } from "./kb-index";
 import { buildPlanSchema, type BuildPlan, type StoredPlan } from "./plan-schema";
@@ -35,6 +36,7 @@ export async function draftPlan(db: Db, story: StoryDraft): Promise<{ plan: Buil
     explainSearch(db, `${story.title} ${story.userStory} ${story.impactedModules.join(" ")}`, { reader: "internal", limit: 5, voyageKey: env.VOYAGE_API_KEY }),
   ]), ([, f, k]) => `${f.length} files · ${k.final.length} knowledge sections`);
 
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
     model,

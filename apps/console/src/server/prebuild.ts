@@ -3,6 +3,7 @@ import type { Db } from "@/db/client";
 import { runs, type RequestRow } from "@/db/schema";
 import { getEnv } from "@/lib/env";
 import { blocking, prebuildChecks, stoppedToAsk, type BuildTrigger, type ClaudeAnswer, type PrebuildCheck } from "@/lib/prebuild";
+import { assertDailyBudget } from "./daily-budget";
 import { listRequestEvents } from "./request-events";
 import { UserError } from "./user-error";
 import { ACTIVE_RUN_STATUSES } from "./runs";
@@ -75,6 +76,7 @@ export function prebuildFor(row: RequestRow, trigger: BuildTrigger, events: Even
 
 /** Refuses to start a build while any check blocks it, saying which and why. */
 export async function assertPrebuild(db: Db, row: RequestRow, trigger: BuildTrigger, answerNow?: string): Promise<PrebuildCheck[]> {
+  await assertDailyBudget(db, "build");
   const [events, builds] = await Promise.all([listRequestEvents(db, row.id), db.select().from(runs).where(eq(runs.requestId, row.id)).orderBy(desc(runs.startedAt))]);
   const checks = prebuildFor(row, trigger, events, builds, answerNow);
   const bad = blocking(checks);

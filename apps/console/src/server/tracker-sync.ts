@@ -3,6 +3,7 @@ import { workItemSchema } from "@cda/runner/schemas";
 import type { Db } from "@/db/client";
 import { requests, type RequestRow } from "@/db/schema";
 import { APPROVAL_RULES } from "@/lib/workflow";
+import { assertDailyBudget } from "./daily-budget";
 import { audit } from "./audit";
 import { hasSecret, redactPii, scanInput, type Finding } from "./input-scanner";
 import { planToText } from "./plan-agent";
@@ -10,6 +11,7 @@ import { GITHUB, logEvent, setStage } from "./request-events";
 import { planFor } from "./requests";
 import { startRun, storyWorkItem } from "./runs";
 import { getTracker, type Tracker, type TrackerIssue } from "./tracker";
+import { UserError } from "./user-error";
 
 /**
  * Picks up work people put on the board directly (no console involved):
@@ -33,6 +35,9 @@ async function runSync(db: Db): Promise<{ started: string[]; skipped: string[] }
   if (tracker.kind === "local") return { started: [], skipped: [] };
   const started: string[] = [];
   const skipped: string[] = [];
+  // Paused for the day: leave the issues as they are, so a later sync picks them up.
+  const paused = await assertDailyBudget(db, "build").then(() => null, (error: unknown) => (error instanceof UserError ? error.message : Promise.reject(error)));
+  if (paused) return { started, skipped: [paused] };
 
   for (const found of await tracker.findReadyStories()) {
     const { issue, flags, secret } = screenIssue(found);

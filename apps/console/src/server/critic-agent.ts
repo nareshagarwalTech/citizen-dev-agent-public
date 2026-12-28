@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Db } from "@/db/client";
 import { getEnv } from "@/lib/env";
 import { MODEL_CALLS } from "@/lib/model-calls";
+import { assertDailyBudget } from "./daily-budget";
 import { critiqueSchema, type Critique } from "./critic-schema";
 import type { KbHit } from "./kb-index";
 import { recordCall } from "./llm";
@@ -46,6 +47,7 @@ export function verdictOf(c: Pick<Critique, "scores" | "issues">): Critique["ver
 export async function critiqueStory(db: Db, story: StoryDraft, knowledge: KbHit[], request?: string): Promise<Critique> {
   const env = getEnv();
   const model = env[MODEL_CALLS.critic.model];
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
     model,

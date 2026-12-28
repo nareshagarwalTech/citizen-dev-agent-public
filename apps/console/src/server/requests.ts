@@ -1,4 +1,5 @@
 import { desc, eq, like, sql } from "drizzle-orm";
+import { assertDailyBudget } from "./daily-budget";
 import { note, step, withPrefix } from "./live";
 import { z } from "zod";
 import { workItemSchema } from "@cda/runner/schemas";
@@ -522,6 +523,7 @@ export async function requestCodeChanges(db: Db, persona: Persona, id: string, n
   const what = (await screenNote(db, row, note)).trim();
   if (what.length < 10) throw new UserError("Say what Claude should change.");
   if (!row.prBranch) throw new UserError("This pull request's branch is unknown, so Claude can't change it here.");
+  await assertDailyBudget(db, "build"); // before anything is filed on the board
   const title = `Code review: ${what.split("\n")[0].slice(0, 80)}`;
   const tracker = getTracker();
   const key =
@@ -619,6 +621,7 @@ export async function reportBug(db: Db, persona: Persona, id: string, bug: { tit
   const details = await screenNote(db, row, bug.details);
   if (title.length < 5) throw new UserError("Give the bug a short title.");
   if (!row.prBranch) throw new UserError("This pull request's branch is unknown, so Claude can't fix it here.");
+  await assertDailyBudget(db, "build"); // before anything is filed on the board
 
   let key: string;
   const tracker = getTracker();

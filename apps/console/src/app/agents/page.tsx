@@ -17,6 +17,7 @@ import { MODEL_CALLS } from "@/lib/model-calls";
 import { GUIDES } from "@/lib/screen-guides";
 import { appHooks, liveGuardrails, type LiveGuardrail } from "@/server/agent-catalog";
 import { readAppFile } from "@/server/app-repo";
+import { dailyBudget } from "@/server/daily-budget";
 import { modelName } from "@/server/live";
 
 export const metadata: Metadata = { title: "Agent catalog" };
@@ -53,7 +54,7 @@ export default function AgentsPage() {
 async function Catalog() {
   await connection();
   await requireUser();
-  const hooks = await appHooks();
+  const [hooks, today] = await Promise.all([appHooks(), getDb().then(dailyBudget)]);
   const agents = AGENTS.filter((a) => a.kind !== "code");
   const code = AGENTS.filter((a) => a.kind === "code");
   return (
@@ -63,6 +64,13 @@ async function Catalog() {
           True for every agent
         </h2>
         <div className="card">
+          <p className="mb-4 text-sm" data-testid="daily-budget">
+            <strong className="font-medium">
+              ${today.spentUsd.toFixed(2)} of ${today.limitUsd} spent today.
+            </strong>{" "}
+            {today.spentUsd >= today.limitUsd ? <span className="text-warn">Claude is paused until midnight Central time.</span> : null}
+            {today.reservedUsd ? <span className="text-muted">Up to ${today.reservedUsd} more is set aside for builds running now.</span> : null}
+          </p>
           <Guardrails items={EVERY_AGENT} explain />
         </div>
       </section>

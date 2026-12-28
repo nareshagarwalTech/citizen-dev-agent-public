@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Db } from "@/db/client";
 import { getEnv } from "@/lib/env";
 import { MODEL_CALLS } from "@/lib/model-calls";
+import { assertDailyBudget } from "./daily-budget";
 import { readAppFile } from "./app-repo";
 import { recordCall } from "./llm";
 import { callDetail, modelName, pipeText, step } from "./live";
@@ -47,6 +48,7 @@ export async function draftMockup(
   );
   const tokens = css.match(/:root\s*{[^}]*}/)?.[0] ?? "";
 
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
     model,

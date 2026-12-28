@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
 import { requireActor } from "@/lib/auth";
 import { actorLabel } from "@/lib/personas";
+import { assertDailyBudget } from "@/server/daily-budget";
 import { runAndSaveAgentEvals, runAndSaveJudgeEval, runAndSaveRedTeamEval, runAndSaveRetrievalEval } from "@/server/evals";
 
 export type EvalActionState = { error?: string; done?: string };
@@ -13,6 +14,7 @@ export async function runEvalAction(_prev: EvalActionState, formData: FormData):
   const suite = String(formData.get("suite"));
   try {
     const db = await getDb();
+    if (suite !== "retrieval") await assertDailyBudget(db); // retrieval calls no Claude model
     const row =
       suite === "retrieval"
         ? await runAndSaveRetrievalEval(db, actorLabel(persona))

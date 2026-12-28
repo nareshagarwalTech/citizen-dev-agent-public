@@ -5,6 +5,7 @@ import type { Db } from "@/db/client";
 import type { FeedbackTags } from "@/db/schema";
 import { getEnv } from "@/lib/env";
 import { MODEL_CALLS } from "@/lib/model-calls";
+import { assertDailyBudget } from "./daily-budget";
 import { recordCall } from "./llm";
 
 const SYSTEM = `You triage customer feedback for ABC Co, which buys used phones from consumers (trade-in quotes, shipping,
@@ -43,6 +44,7 @@ export async function triageFeedback(
   const env = getEnv();
   const model = env[MODEL_CALLS.feedback.model];
   if (!env.ANTHROPIC_API_KEY) return null;
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
     model,

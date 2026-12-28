@@ -10,6 +10,7 @@ import type { ScoreItem } from "@/lib/scorecards";
 import type { StageKpi } from "@/lib/stage-metrics";
 import { PERSONAS } from "@/lib/personas";
 import { stageOf, stagesFor } from "@/lib/workflow";
+import { assertDailyBudget } from "./daily-budget";
 import { recordCall, withRequest } from "./llm";
 import { callDetail, modelName, pipeText, step } from "./live";
 import type { PrFile } from "./github";
@@ -256,6 +257,7 @@ async function writeAdviceFor(db: Db, r: RequestRow, evidence: AdviceEvidence): 
     stage === "code_review" && evidence.files?.length ? `<diff_excerpt>\n${diffExcerpt(evidence.files)}\n</diff_excerpt>` : "",
   ].filter(Boolean);
 
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
     model,

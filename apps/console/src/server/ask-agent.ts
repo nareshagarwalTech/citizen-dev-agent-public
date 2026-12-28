@@ -5,6 +5,7 @@ import type { Db } from "@/db/client";
 import { askMessages, askThreads, type AskMessageRow, type AskSource, type AskTrace } from "@/db/schema";
 import { getEnv } from "@/lib/env";
 import { MODEL_CALLS } from "@/lib/model-calls";
+import { assertDailyBudget } from "./daily-budget";
 import { audit } from "./audit";
 import { recordGap } from "./chat-gaps";
 import { hasSecret, redactPii, scanInput } from "./input-scanner";
@@ -145,6 +146,7 @@ export async function ask(db: Db, owner: string, threadId: string | null, rawQue
   const question = redactPii(text);
   const env = getEnv();
   if (!env.ANTHROPIC_API_KEY) throw new UserError("Ask needs a model, and no Anthropic API key is configured.");
+  await assertDailyBudget(db); // before the question is saved
 
   const id = await threadFor(db, owner, threadId, question);
   const injection = findings.filter((f) => f.kind === "injection");
@@ -167,6 +169,7 @@ export async function answerWithTools(db: Db, past: Anthropic.MessageParam[], qu
 
   const trace: AskTrace = { tools: [], sources: [] };
   const messages: Anthropic.MessageParam[] = [...past, { role: "user", content: question }];
+  await assertDailyBudget(db);
   const client = new Anthropic();
   let cost = 0;
   let answer = "";
