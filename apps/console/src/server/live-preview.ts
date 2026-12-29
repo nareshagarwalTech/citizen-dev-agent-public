@@ -27,20 +27,23 @@ export async function previewStatus(db: Db, id: string, origin: string): Promise
   const key = `${origin} ${build.url} ${build.version} ${build.state}`;
   let facts = known.get(key);
   if (!facts) {
-    const [frame, paths] = await Promise.all([framable(build.url, origin), r.prUrl ? prPaths(r.prUrl).catch(() => []) : []]);
-    facts = { frame: frame ?? false, pages: changedPages(paths) };
+    const [app, paths] = await Promise.all([askApp(build.url, origin), r.prUrl ? prPaths(r.prUrl).catch(() => []) : []]);
+    // Vercel announces a branch's address while its first version still builds: there is nothing to open there yet.
+    if (app === "missing" && build.state !== "ready") return { ...none, build: { ...build, url: null } };
+    facts = { frame: app === "frame", pages: changedPages(paths) };
     if (known.size > 200) known.clear();
     // An app that didn't answer is asked again next time.
-    if (frame !== null && build.version) known.set(key, facts);
+    if (build.version && (app === "frame" || app === "tab")) known.set(key, facts);
   }
   return { ...none, build, ...facts };
 }
 
-/** Asks the preview itself whether the console may frame it. Null when it didn't answer. */
-async function framable(url: string, origin: string): Promise<boolean | null> {
+/** Asks the preview itself whether it is there, and whether the console may frame it or only link to it. */
+async function askApp(url: string, origin: string): Promise<"frame" | "tab" | "missing" | "silent"> {
   const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8_000), cache: "no-store" }).catch(() => null);
-  if (!res) return null;
+  if (!res) return "silent";
   await res.body?.cancel().catch(() => undefined);
+  if (res.status === 404) return "missing";
   // Not 200: Vercel's own sign-in, or an app that is down. Neither belongs in a frame.
-  return res.status === 200 && allowsFraming(res.headers, origin);
+  return res.status === 200 && allowsFraming(res.headers, origin) ? "frame" : "tab";
 }
