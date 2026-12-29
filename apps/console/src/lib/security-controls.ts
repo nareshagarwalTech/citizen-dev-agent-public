@@ -5,7 +5,7 @@ export const CONTROL_GROUPS: Array<{ group: string; controls: Control[] }> = [
   {
     group: "Prompt injection and untrusted input",
     controls: [
-      { control: "Input scanner before any model", why: "Flags instruction overrides, role switches, privilege changes, safeguard bypasses, exfiltration and hidden characters", where: "apps/console/src/server/input-scanner.ts" },
+      { control: "Input scanner before any model", why: "Runs on requests, chat, feedback, board issues, and the notes, answers and bug reports people add later. Flags instruction overrides, role switches, privilege changes, safeguard bypasses, exfiltration and hidden characters", where: "apps/console/src/server/input-scanner.ts" },
       { control: "Input is data, not instructions", why: "Requests, feedback and tool results are wrapped as data and the system prompts say so", where: "apps/console/src/server/story-agent.ts, ask-agent.ts, feedback-agent.ts" },
       { control: "Structured outputs only", why: "Agents return schema-validated JSON, so injected text can't become an action", where: "apps/console/src/server/*-schema.ts" },
       { control: "Model-generated HTML contained", why: "Mockups are sanitised (no scripts, handlers, frames, external URLs), get a strict CSP, and render in an iframe sandbox with no permissions", where: "apps/console/src/server/mockup.ts sanitizeMockupHtml()" },
@@ -23,11 +23,11 @@ export const CONTROL_GROUPS: Array<{ group: string; controls: Control[] }> = [
     ],
   },
   {
-    group: "The build agent's sandbox",
+    group: "The build agent's limits",
     controls: [
-      { control: "Tool allow-list", why: "Only file, search, allow-listed shell, skills and subagents", where: "packages/runner/src/agent.ts" },
-      { control: "Pre-tool hooks", why: "Block protected paths (auth, CI, migrations), secrets in code, network calls and unapproved dependencies", where: "client repo .claude/hooks/policy.mjs (43 tests)" },
-      { control: "Least-privilege credentials", why: "The agent gets only its model key; GitHub actions happen in the orchestrator with a fine-grained token", where: "packages/runner/src/exec.ts runnerEnv()" },
+      { control: "Tool allow-list", why: "Only file, search, allow-listed shell, skills and subagents", where: "packages/runner/src/limits.ts" },
+      { control: "Pre-tool hooks", why: "Block edits to protected paths (auth, CI, migrations), secrets in code, web tools, download commands and new dependencies", where: "client repo .claude/hooks/policy.mjs (43 tests)" },
+      { control: "Least-privilege credentials", why: "The agent gets only its model key; GitHub actions happen in the orchestrator with a fine-grained token", where: "packages/runner/src/agent.ts agentEnv()" },
       { control: "Budget and watchdog", why: "Per-run cost cap and an idle watchdog stop runaway runs", where: "packages/runner/src/agent.ts" },
     ],
   },

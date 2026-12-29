@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Db } from "@/db/client";
 import { getEnv } from "@/lib/env";
+import { MODEL_CALLS } from "@/lib/model-calls";
+import { assertDailyBudget } from "./daily-budget";
 import { critiqueSchema, type Critique } from "./critic-schema";
 import type { KbHit } from "./kb-index";
 import { recordCall } from "./llm";
@@ -44,11 +46,13 @@ export function verdictOf(c: Pick<Critique, "scores" | "issues">): Critique["ver
  */
 export async function critiqueStory(db: Db, story: StoryDraft, knowledge: KbHit[], request?: string): Promise<Critique> {
   const env = getEnv();
+  const model = env[MODEL_CALLS.critic.model];
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
-    model: env.CHAT_MODEL,
-    max_tokens: 3000,
-    output_config: { effort: "low", format: zodOutputFormat(critiqueSchema) },
+    model,
+    max_tokens: MODEL_CALLS.critic.maxTokens,
+    output_config: { effort: MODEL_CALLS.critic.effort, format: zodOutputFormat(critiqueSchema) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [
       {
@@ -63,11 +67,11 @@ export async function critiqueStory(db: Db, story: StoryDraft, knowledge: KbHit[
   } satisfies Anthropic.MessageStreamParams;
   const started = Date.now();
   const response = await step(
-    `Reviewer agent (${modelName(env.CHAT_MODEL)}) checking the draft`,
+    `Reviewer agent (${modelName(model)}) checking the draft`,
     (id) => pipeText(client.messages.stream(params), id).finalMessage(),
-    (r) => `${r.parsed_output && verdictOf(r.parsed_output) === "ready" ? "Ready" : "Needs work"} · ${callDetail(env.CHAT_MODEL, r.usage, started)}`,
+    (r) => `${r.parsed_output && verdictOf(r.parsed_output) === "ready" ? "Ready" : "Needs work"} · ${callDetail(model, r.usage, started)}`,
   );
-  const costUsd = await recordCall(db, "critic", env.CHAT_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response });
+  const costUsd = await recordCall(db, "critic", model, response.usage, started, response.stop_reason ?? "ok", { params, response });
   if (!response.parsed_output) throw new Error("The reviewer agent returned no verdict.");
-  return { ...response.parsed_output, verdict: verdictOf(response.parsed_output), model: env.CHAT_MODEL, costUsd };
+  return { ...response.parsed_output, verdict: verdictOf(response.parsed_output), model, costUsd };
 }

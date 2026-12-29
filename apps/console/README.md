@@ -31,6 +31,14 @@ search did, and how each score was worked out. Prompts and replies are saved mas
 (`src/server/call-capture.ts`). Saving is on in development and off in production. Set `SAVE_PROMPTS=1` to turn it on
 there: in the demo, anyone who can sign in can act as the admin, and masking works on patterns, so it can miss a secret.
 
+## Agents and the daily limit
+
+**Agent catalog** (`/agents`) lists every agent and its guardrails from `src/lib/agents.ts`. When you add an agent or change
+a guardrail, change that file too: `src/lib/agents.test.ts` fails when it and the code disagree.
+
+Claude pauses until midnight Central time once chat, drafting and builds have cost `DAILY_BUDGET_USD` in a day (default 25).
+The check is in `src/server/daily-budget.ts`. Call it before any new model call or build.
+
 ## Brand
 
 - **Name:** Citizen Dev. **Promise:** "Ideas become projects. Bugs get fixed." (`TAGLINE` in `src/components/brand.tsx`)

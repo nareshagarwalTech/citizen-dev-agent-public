@@ -1,4 +1,5 @@
 import { desc, eq, like, sql } from "drizzle-orm";
+import { assertDailyBudget } from "./daily-budget";
 import { note, step, withPrefix } from "./live";
 import { z } from "zod";
 import { workItemSchema } from "@cda/runner/schemas";
@@ -80,6 +81,23 @@ function screen(text: string): { text: string; flags: Finding[] } {
   return { text: redactPii(text), flags: findings.filter((f) => f.kind !== "secret") };
 }
 
+/**
+ * Screens what people write after the request itself: notes, answers, bug reports and change requests. They reach the
+ * agents too, in the evidence or the build's work item. Secrets are refused, personal data is hidden, and text that
+ * looks like instructions to an agent is flagged on the request, as it is when a request is created.
+ */
+async function screenNote<T extends string | undefined>(db: Db, row: RequestRow, text: T): Promise<T> {
+  if (!text?.trim()) return text;
+  const { text: clean, flags } = screen(text);
+  const injection = flags.filter((f) => f.kind === "injection");
+  if (injection.length) {
+    row.flags = [...row.flags, ...injection];
+    await db.update(requests).set({ flags: row.flags }).where(eq(requests.id, row.id));
+    await logEvent(db, row.id, SCANNER, "flagged_input", injection.map((f) => `${f.rule}: “${f.excerpt}”`).join("\n"));
+  }
+  return clean as T;
+}
+
 /** What the input scanner did, for the live steps: "clean", or what it hid or flagged. */
 function scanDetail(original: string, r: { text: string; flags: Array<{ kind: string }> }): string {
   const hidden = original === r.text ? 0 : (r.text.match(/\[[\w -]+ removed\]/g)?.length ?? 1);
@@ -116,7 +134,7 @@ export async function createRequest(
 
 export async function answerQuestions(db: Db, persona: Persona, id: string, answers: Array<{ question: string; answer: string }>) {
   const row = await guarded(db, persona, "answer", id);
-  const screened = answers.filter((a) => a.answer.trim()).map((a) => ({ ...a, ...screen(a.answer) }));
+  const screened = answers.filter((a) => a.answer.trim()).map((a) => ({ question: screen(a.question).text, ...screen(a.answer) }));
   const given = screened.map((a) => ({ question: a.question, answer: a.text }));
   const newFlags = screened.flatMap((a) => a.flags.filter((f) => f.kind === "injection"));
   if (newFlags.length) {
@@ -230,6 +248,7 @@ async function redraftFor(db: Db, row: RequestRow, feedback?: string, fixes?: st
 /** Discards a request that isn't approved yet: it leaves the board, its history stays. */
 export async function discardRequest(db: Db, persona: Persona, id: string, note?: string) {
   const row = await guarded(db, persona, "discard", id);
+  note = await screenNote(db, row, note);
   return setStage(db, row, "discarded", personaActor(persona), "discarded", { note: note?.trim() || undefined });
 }
 
@@ -267,6 +286,7 @@ export async function splitRequest(db: Db, persona: Persona, id: string): Promis
 /** "Looks right": the story and its preview go to the product owner. */
 export async function acceptPreview(db: Db, persona: Persona, id: string, note?: string) {
   const row = await guarded(db, persona, "accept_preview", id);
+  note = await screenNote(db, row, note);
   return setStage(db, row, "story_review", personaActor(persona), "accepted_preview", { note });
 }
 
@@ -274,12 +294,12 @@ export async function acceptPreview(db: Db, persona: Persona, id: string, note?:
 export async function revisePreview(db: Db, persona: Persona, id: string, feedback: string) {
   if (feedback.trim().length < 5) throw new UserError("Say what should be different.");
   const row = await guarded(db, persona, "revise_preview", id);
-  const screened = screen(feedback);
+  const clean = await screenNote(db, row, feedback);
   const updated = await setStage(db, row, "drafting", personaActor(persona), "asked_for_changes", {
-    note: screened.text,
-    set: { answers: [...row.answers, { question: "Feedback on the preview", answer: screened.text }] },
+    note: clean,
+    set: { answers: [...row.answers, { question: "Feedback on the preview", answer: clean }] },
   });
-  return redraft(db, updated, screened.text);
+  return redraft(db, updated, clean);
 }
 
 const PORTAL_NOTE = /\s*\(Asked from the staff portal screen \/admin[a-z0-9/-]*\.\)\s*$/;
@@ -321,7 +341,7 @@ export async function editRequest(db: Db, persona: Persona, id: string, text: st
 export async function redrawPreview(db: Db, persona: Persona, id: string, hint?: string) {
   const row = await guarded(db, persona, "revise_preview", id);
   if (!row.story) throw new UserError("There is no story to draw yet.");
-  const screened = hint?.trim() ? screen(hint.trim()).text : undefined;
+  const screened = (await screenNote(db, row, hint?.trim())) || undefined;
   const mockup = await draftMockup(db, {
     story: row.story,
     requestText: row.text,
@@ -345,6 +365,7 @@ export async function redrawPreview(db: Db, persona: Persona, id: string, hint?:
  */
 export async function approveStory(db: Db, persona: Persona, id: string, note?: string): Promise<{ row: RequestRow; runId?: string }> {
   const row = await guarded(db, persona, "approve_story", id);
+  note = await screenNote(db, row, note);
   const story = row.story!;
   const actor = personaActor(persona);
   // Low risk goes straight to a build: check it can start before filing the story or moving the stage. The approval
@@ -400,6 +421,7 @@ export async function approveStory(db: Db, persona: Persona, id: string, note?: 
 export async function sendBack(db: Db, persona: Persona, id: string, note: string) {
   if (note.trim().length < 5) throw new UserError("Say what the requester should clarify.");
   const row = await guarded(db, persona, "send_back", id);
+  note = await screenNote(db, row, note);
   return setStage(db, row, "questions", personaActor(persona), "sent_back", {
     note,
     set: { questions: [{ question: note.trim(), suggestedDefault: "" }] },
@@ -408,6 +430,7 @@ export async function sendBack(db: Db, persona: Persona, id: string, note: strin
 
 export async function rejectStory(db: Db, persona: Persona, id: string, note?: string) {
   const row = await guarded(db, persona, "reject", id);
+  note = await screenNote(db, row, note);
   return setStage(db, row, "rejected", personaActor(persona), "rejected", { note });
 }
 
@@ -444,6 +467,7 @@ export async function redraftPlan(db: Db, persona: Persona, id: string) {
 /** Tech-lead approval of Claude's plan: Claude picks the story up straight away. */
 export async function approvePlan(db: Db, persona: Persona, id: string, note?: string): Promise<string | undefined> {
   const row = await guarded(db, persona, "approve_plan", id);
+  note = await screenNote(db, row, note);
   if (!row.plan) throw new UserError("Ask Claude for a plan first.");
   if (APPROVAL_RULES[row.story!.riskTier].planNoteRequired && !note?.trim()) {
     throw new UserError("High risk: add a note on what you checked before approving.");
@@ -463,6 +487,7 @@ export async function approvePlan(db: Db, persona: Persona, id: string, note?: s
 export async function requestChanges(db: Db, persona: Persona, id: string, note: string) {
   if (note.trim().length < 5) throw new UserError("Say what should change.");
   const row = await guarded(db, persona, "request_changes", id);
+  note = await screenNote(db, row, note);
   return setStage(db, row, "story_review", personaActor(persona), "requested_changes", {
     note,
     set: { concerns: [...row.concerns, `Tech lead: ${note.trim()}`], plan: null, signoff: null },
@@ -472,6 +497,7 @@ export async function requestChanges(db: Db, persona: Persona, id: string, note:
 /** Tech review: the tech lead asks another person to sign off before approving (e.g. a privacy or data decision). */
 export async function requestSignoff(db: Db, persona: Persona, id: string, to: string, question: string) {
   const row = await guarded(db, persona, "request_signoff", id);
+  question = await screenNote(db, row, question);
   const target = PERSONAS.find((p) => p.name === to);
   if (!target || target.name === persona.name) throw new UserError("Choose who should sign off.");
   if (question.trim().length < 10) throw new UserError("Say what they are signing off.");
@@ -484,6 +510,7 @@ export async function requestSignoff(db: Db, persona: Persona, id: string, to: s
 /** The person asked signs off the plan (or declines with a reason); the tech lead then decides. */
 export async function giveSignoff(db: Db, persona: Persona, id: string, decision: "approved" | "declined", note: string) {
   const row = await guarded(db, persona, "give_signoff", id);
+  note = await screenNote(db, row, note);
   if (decision === "declined" && note.trim().length < 5) throw new UserError("Say why you can't sign it off.");
   const answer = { decision, note: note.trim(), at: new Date().toISOString() };
   await db.update(requests).set({ signoff: { ...row.signoff!, answer }, updatedAt: new Date() }).where(eq(requests.id, id));
@@ -493,9 +520,10 @@ export async function giveSignoff(db: Db, persona: Persona, id: string, decision
 /** Code review: the developer asks Claude to change the pull request; Claude fixes it on the same branch and it comes back here. */
 export async function requestCodeChanges(db: Db, persona: Persona, id: string, note: string): Promise<string> {
   const row = await guarded(db, persona, "request_code_changes", id);
-  const what = note.trim();
+  const what = (await screenNote(db, row, note)).trim();
   if (what.length < 10) throw new UserError("Say what Claude should change.");
   if (!row.prBranch) throw new UserError("This pull request's branch is unknown, so Claude can't change it here.");
+  await assertDailyBudget(db, "build"); // before anything is filed on the board
   const title = `Code review: ${what.split("\n")[0].slice(0, 80)}`;
   const tracker = getTracker();
   const key =
@@ -535,7 +563,7 @@ export async function requestCodeChanges(db: Db, persona: Persona, id: string, n
  */
 export async function retryBuild(db: Db, persona: Persona, id: string, note?: string): Promise<string> {
   const row = await guarded(db, persona, "retry_build", id);
-  const answer = note?.trim();
+  const answer = (await screenNote(db, row, note))?.trim();
   await assertPrebuild(db, row, "retry", answer);
   if (answer) await logEvent(db, row.id, personaActor(persona), "answered_claude", answer);
   const plan = row.plan && row.planApprovedBy ? planToText(row.plan, row.planApprovedBy) : undefined;
@@ -555,7 +583,8 @@ async function askBeforeBuilding(db: Db, row: RequestRow, questions: string[]): 
  */
 export async function answerBuildQuestions(db: Db, persona: Persona, id: string, answers: Array<{ question: string; answer: string }>): Promise<string> {
   const row = await guarded(db, persona, "answer_build", id);
-  const given = answers.map((a) => ({ question: a.question.trim(), answer: a.answer.trim() }));
+  const given: typeof answers = [];
+  for (const a of answers) given.push({ question: (await screenNote(db, row, a.question)).trim(), answer: (await screenNote(db, row, a.answer)).trim() });
   if (!given.length || given.some((a) => !a.answer)) throw new UserError("Answer every question: Claude builds with your answers.");
   const text = given.map((a) => `${a.question}\n→ ${a.answer}`).join("\n\n");
   await assertPrebuild(db, row, "retry", text);
@@ -569,25 +598,30 @@ export async function answerBuildQuestions(db: Db, persona: Persona, id: string,
 
 export async function passCodeReview(db: Db, persona: Persona, id: string, note?: string) {
   const row = await guarded(db, persona, "pass_code_review", id);
+  note = await screenNote(db, row, note);
   return setStage(db, row, "qa", personaActor(persona), "passed_code_review", { note, comment: row.prUrl ? `Pull request: ${row.prUrl}` : undefined });
 }
 
 export async function qaSignoff(db: Db, persona: Persona, id: string, note?: string) {
   const row = await guarded(db, persona, "qa_signoff", id);
+  note = await screenNote(db, row, note);
   return setStage(db, row, "uat", personaActor(persona), "qa_signed_off", { note });
 }
 
 export async function uatAccept(db: Db, persona: Persona, id: string, note?: string) {
   const row = await guarded(db, persona, "uat_accept", id);
+  note = await screenNote(db, row, note);
   return setStage(db, row, "ready_to_merge", personaActor(persona), "accepted", { note });
 }
 
 /** A bug from QA or UAT: recorded on the board and fixed by Claude on the same branch; the story returns to QA. */
 export async function reportBug(db: Db, persona: Persona, id: string, bug: { title: string; details: string }): Promise<string> {
   const row = await guarded(db, persona, "report_bug", id);
-  const title = bug.title.trim();
+  const title = (await screenNote(db, row, bug.title)).trim();
+  const details = await screenNote(db, row, bug.details);
   if (title.length < 5) throw new UserError("Give the bug a short title.");
   if (!row.prBranch) throw new UserError("This pull request's branch is unknown, so Claude can't fix it here.");
+  await assertDailyBudget(db, "build"); // before anything is filed on the board
 
   let key: string;
   const tracker = getTracker();
@@ -596,7 +630,7 @@ export async function reportBug(db: Db, persona: Persona, id: string, bug: { tit
       title,
       linkedKey: row.storyKey!,
       prUrl: row.prUrl,
-      sections: [{ paragraphs: bug.details.split("\n\n") }, { paragraphs: [`Reported by ${persona.name} during ${row.status.toUpperCase()} in the Citizen Development console.`] }],
+      sections: [{ paragraphs: details.split("\n\n") }, { paragraphs: [`Reported by ${persona.name} during ${row.status.toUpperCase()} in the Citizen Development console.`] }],
     });
     key = issue.key;
   } else {
@@ -611,7 +645,7 @@ export async function reportBug(db: Db, persona: Persona, id: string, bug: { tit
       key,
       type: "bug",
       title,
-      description: bug.details,
+      description: details,
       riskTier: row.story?.riskTier ?? "low",
       kbRefs: row.story?.kbReferences ?? [],
       branch: row.prBranch,
@@ -625,6 +659,7 @@ export async function reportBug(db: Db, persona: Persona, id: string, bug: { tit
 /** Merges the pull request from the console (squash), then marks the request done. */
 export async function mergeRequest(db: Db, persona: Persona, id: string, note?: string) {
   const row = await guarded(db, persona, "merge", id);
+  note = await screenNote(db, row, note);
   const already = await prState(row.prUrl!).catch(() => null);
   if (!already?.merged) {
     if (already && already.state !== "open") throw new UserError("The pull request is closed in GitHub, so it can't be merged. Reopen it there first.");
@@ -674,12 +709,15 @@ export const trackPrInput = z.object({
 
 /** Registers an agent PR opened outside the console (e.g. a CLI run) so it can go through review, QA and UAT here. */
 export async function trackExistingPr(db: Db, persona: Persona, input: z.input<typeof trackPrInput>) {
-  const data = trackPrInput.parse(input);
+  const parsed = trackPrInput.parse(input);
+  const { text: title, flags } = screen(parsed.title);
+  const data = { ...parsed, title };
   const [row] = await db
     .insert(requests)
     .values({
       requester: persona.name,
       source: "existing-pr",
+      flags,
       text: data.title,
       status: "code_review",
       storyKey: data.storyKey,

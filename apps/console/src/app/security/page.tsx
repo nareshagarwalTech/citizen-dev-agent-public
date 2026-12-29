@@ -25,7 +25,7 @@ export default function SecurityPage() {
     <div className="space-y-8">
       <PageHeader icon={ShieldCheck} section="Under the hood" title="Security">
           Defence in depth: untrusted text is scanned before any model sees it, agents can only return structured data,
-          the build agent works in a sandbox with hooks, people approve by risk, and attacks are re-tested as evals. Each
+          hooks limit what the build agent can edit and run, people approve by risk, and attacks are re-tested as evals. Each
           control names the file that implements it.
         </PageHeader>
 

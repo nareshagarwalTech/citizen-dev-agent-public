@@ -5,10 +5,12 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { requests, type RequestRow } from "@/db/schema";
 import { getEnv } from "@/lib/env";
+import { MODEL_CALLS } from "@/lib/model-calls";
 import type { ScoreItem } from "@/lib/scorecards";
 import type { StageKpi } from "@/lib/stage-metrics";
 import { PERSONAS } from "@/lib/personas";
 import { stageOf, stagesFor } from "@/lib/workflow";
+import { assertDailyBudget } from "./daily-budget";
 import { recordCall, withRequest } from "./llm";
 import { callDetail, modelName, pipeText, step } from "./live";
 import type { PrFile } from "./github";
@@ -229,6 +231,7 @@ export function writeAdvice(db: Db, r: RequestRow, evidence: AdviceEvidence): Pr
 async function writeAdviceFor(db: Db, r: RequestRow, evidence: AdviceEvidence): Promise<StageAdvice | null> {
   const stage = adviceStage(r);
   const env = getEnv();
+  const model = env[MODEL_CALLS.advice.model];
   if (!stage || !env.ANTHROPIC_API_KEY) return null;
   const s = r.story;
   const parts = [
@@ -254,27 +257,28 @@ async function writeAdviceFor(db: Db, r: RequestRow, evidence: AdviceEvidence): 
     stage === "code_review" && evidence.files?.length ? `<diff_excerpt>\n${diffExcerpt(evidence.files)}\n</diff_excerpt>` : "",
   ].filter(Boolean);
 
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
-    model: env.CHAT_MODEL,
-    max_tokens: 4000,
-    output_config: { effort: "low", format: zodOutputFormat(stageAdviceSchema) },
+    model,
+    max_tokens: MODEL_CALLS.advice.maxTokens,
+    output_config: { effort: MODEL_CALLS.advice.effort, format: zodOutputFormat(stageAdviceSchema) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: `<evidence>\n${parts.join("\n\n")}\n</evidence>` }],
   } satisfies Anthropic.MessageStreamParams;
   const started = Date.now();
   const response = await step(
-    `Advice agent (${modelName(env.CHAT_MODEL)}) reviewing the ${stage} evidence`,
+    `Advice agent (${modelName(model)}) reviewing the ${stage} evidence`,
     (id) =>
       pipeText(
         client.messages.stream(params),
         id,
       ).finalMessage(),
-    (r) => callDetail(env.CHAT_MODEL, r.usage, started),
+    (r) => callDetail(model, r.usage, started),
   );
-  const costUsd = await recordCall(db, `advice:${stage}`, env.CHAT_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response });
+  const costUsd = await recordCall(db, `advice:${stage}`, model, response.usage, started, response.stop_reason ?? "ok", { params, response });
   if (!response.parsed_output) return null;
-  const advice: StageAdvice = { ...response.parsed_output, stage, status: r.status, model: env.CHAT_MODEL, costUsd, at: new Date().toISOString(), ...adviceBasis(r, stage, evidence) };
+  const advice: StageAdvice = { ...response.parsed_output, stage, status: r.status, model, costUsd, at: new Date().toISOString(), ...adviceBasis(r, stage, evidence) };
   // Its cost is logged on the LLM calls page (agent advice:<stage>).
   await db.update(requests).set({ advice }).where(eq(requests.id, r.id));
   return advice;

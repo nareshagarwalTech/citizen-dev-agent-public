@@ -86,7 +86,7 @@ export const GUIDES = {
   },
   agents: {
     summary:
-      "The system is several small agents, each with one job, a schema for its output and its own guardrails, joined by plain code. People approve between the steps. The cards below show each agent's job, and the live numbers show how it has actually been used.",
+      "The system is several small agents, each with one job, joined by plain code. People approve between the steps. Open an agent to see what starts it, what it can read and change, and which of its guardrails code really enforces.",
     steps: [
       { title: "Ask agent", body: "Answers staff questions with read-only tools (knowledge base, board, feedback) and proposes requests for a person to create.", code: "server/ask-agent.ts" },
       { title: "Feedback triage agent", body: "Tags each customer feedback message and groups it with similar ones for the product owner.", code: "server/feedback-agent.ts" },
@@ -130,12 +130,12 @@ export const GUIDES = {
   },
   security: {
     summary:
-      "Defence in depth. Untrusted text is scanned before any model sees it; agents can only return structured data; the build agent runs in a sandbox with hooks; people approve by risk; and known attacks are re-tested as evals. Each control names the file that implements it.",
+      "Defence in depth. Untrusted text is scanned before any model sees it; agents can only return structured data; hooks limit what the build agent can edit and run; people approve by risk; and known attacks are re-tested as evals. Each control names the file that implements it.",
     steps: [
       { title: "Scan input", body: "Every request, answer, Ask question and feedback message is checked for secrets (refused), personal data (redacted) and prompt injection (flagged for a person).", code: "server/input-scanner.ts" },
       { title: "Treat text as data", body: "Agents receive user text inside tags and are told it is data, not instructions.", code: "server/story-agent.ts, ask-agent.ts, feedback-agent.ts" },
       { title: "Constrain outputs", body: "Agents return schema-checked JSON; model-written HTML previews are sanitised and sandboxed.", code: "*-schema.ts, mockup.ts" },
-      { title: "Sandbox the builder", body: "Hooks block protected paths, secrets, network calls and new dependencies; the orchestrator re-checks everything.", code: "abc-marketplace/.claude/hooks/policy.mjs" },
+      { title: "Limit the builder", body: "Hooks block edits to protected paths, secrets, download commands and new dependencies; the orchestrator re-checks everything.", code: "abc-marketplace/.claude/hooks/policy.mjs" },
       { title: "Keep people in charge", body: "Risk-tiered approvals, separation of duties, and only developers merge.", code: "lib/workflow.ts" },
     ],
     terms: [

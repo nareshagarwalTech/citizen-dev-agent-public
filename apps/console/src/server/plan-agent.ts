@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Db } from "@/db/client";
 import { getEnv } from "@/lib/env";
+import { MODEL_CALLS } from "@/lib/model-calls";
+import { assertDailyBudget } from "./daily-budget";
 import { listAppSourceFiles, readAppFile } from "./app-repo";
 import { ensureKbIndexed, explainSearch, toTrace } from "./kb-index";
 import { buildPlanSchema, type BuildPlan, type StoredPlan } from "./plan-schema";
@@ -26,6 +28,7 @@ Rules:
 /** Claude's technical plan for an approved story: one structured call, grounded in the repo's rules and files. */
 export async function draftPlan(db: Db, story: StoryDraft): Promise<{ plan: BuildPlan; costUsd: number }> {
   const env = getEnv();
+  const model = env[MODEL_CALLS.plan.model];
   await ensureKbIndexed(db, env.VOYAGE_API_KEY);
   const [rules, files, search] = await step("Reading the repo rules, the file list and the knowledge base", () => Promise.all([
     readAppFile("CLAUDE.md").catch(() => ""),
@@ -33,11 +36,12 @@ export async function draftPlan(db: Db, story: StoryDraft): Promise<{ plan: Buil
     explainSearch(db, `${story.title} ${story.userStory} ${story.impactedModules.join(" ")}`, { reader: "internal", limit: 5, voyageKey: env.VOYAGE_API_KEY }),
   ]), ([, f, k]) => `${f.length} files · ${k.final.length} knowledge sections`);
 
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
-    model: env.STORY_MODEL,
-    max_tokens: 6000,
-    output_config: { effort: "low", format: zodOutputFormat(buildPlanSchema) },
+    model,
+    max_tokens: MODEL_CALLS.plan.maxTokens,
+    output_config: { effort: MODEL_CALLS.plan.effort, format: zodOutputFormat(buildPlanSchema) },
     system: [{ type: "text", text: `${SYSTEM}\n\n<repo_rules>\n${rules}\n</repo_rules>`, cache_control: { type: "ephemeral" } }],
     messages: [
       {
@@ -52,11 +56,11 @@ export async function draftPlan(db: Db, story: StoryDraft): Promise<{ plan: Buil
   } satisfies Anthropic.MessageStreamParams;
   const started = Date.now();
   const response = await step(
-    `Plan agent (${modelName(env.STORY_MODEL)}) writing the technical plan`,
+    `Plan agent (${modelName(model)}) writing the technical plan`,
     (id) => pipeText(client.messages.stream(params), id).finalMessage(),
-    (r) => `${r.parsed_output ? `${r.parsed_output.size} change, ${r.parsed_output.changes.length} files` : "No plan"} · ${callDetail(env.STORY_MODEL, r.usage, started)}`,
+    (r) => `${r.parsed_output ? `${r.parsed_output.size} change, ${r.parsed_output.changes.length} files` : "No plan"} · ${callDetail(model, r.usage, started)}`,
   );
-  const costUsd = await recordCall(db, "plan", env.STORY_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response, retrieval: toTrace(search) });
+  const costUsd = await recordCall(db, "plan", model, response.usage, started, response.stop_reason ?? "ok", { params, response, retrieval: toTrace(search) });
   if (response.stop_reason === "refusal" || !response.parsed_output) throw new Error("Claude could not produce a plan for this story.");
   return { plan: response.parsed_output, costUsd };
 }

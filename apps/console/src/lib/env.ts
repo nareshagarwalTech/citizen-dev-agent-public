@@ -33,6 +33,8 @@ const schema = z.object({
   GITHUB_REPO: z.string().default("nareshagarwalTech/abc-marketplace"),
   CONSOLE_PUBLIC_URL: z.string().default("http://localhost:3300"),
   RUNNER_CALLBACK_TOKEN: z.string().min(16),
+  /** Everything Claude may spend in a day, chat, drafting and builds together. At the limit it pauses until midnight Central. */
+  DAILY_BUDGET_USD: z.coerce.number().positive().default(25),
   RUN_BUDGET_USD: z.coerce.number().positive().max(50).default(5),
   JIRA_BASE_URL: optional,
   JIRA_EMAIL: optional,

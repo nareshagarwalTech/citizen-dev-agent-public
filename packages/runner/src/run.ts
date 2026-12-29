@@ -5,6 +5,7 @@ import { createEventSink } from "./events.js";
 import { exec, execOrThrow } from "./exec.js";
 import { allPassed, changedFiles, runGates, type Gate } from "./gates.js";
 import { closeSupersededPullRequest, commitAndPush, openOrUpdatePullRequest, repoFromRemote } from "./github.js";
+import { RUN_LIMITS } from "./limits.js";
 import { renderPrBody, renderPrTitle } from "./pr-body.js";
 import { buildFixPrompt, buildTaskPrompt } from "./prompt.js";
 import type { AgentReport, Phase, RunEvent, RunStatus, RunTiming, WorkItem } from "./schemas.js";
@@ -117,7 +118,7 @@ export async function runWorkItem(item: WorkItem, options: RunOptions): Promise<
 
     // Agent.
     phase("agent", `${item.type} ${item.key}`);
-    const config = { repoDir: options.repoDir, model: options.model, effort: options.effort, maxBudgetUsd: options.maxBudgetUsd, maxTurns: options.maxTurns, auditLogPath, idleTimeoutMs: 10 * 60_000, emit };
+    const config = { repoDir: options.repoDir, model: options.model, effort: options.effort, maxBudgetUsd: options.maxBudgetUsd, maxTurns: options.maxTurns, auditLogPath, idleTimeoutMs: RUN_LIMITS.idleMinutes * 60_000, emit };
     let turn: AgentTurnResult = await timed("agentMs", () => runAgentTurn(buildTaskPrompt(item), config));
     ({ costUsd, turns, report } = accumulate(turn, costUsd, turns));
 
@@ -146,7 +147,7 @@ export async function runWorkItem(item: WorkItem, options: RunOptions): Promise<
       if (gates.some((g) => !g.passed && ["No protected paths", "Tests not weakened", "High-risk plan approved"].includes(g.name))) break;
       phase("fix_attempt", `${attempts} of ${options.maxFixAttempts}`);
       const sessionId = turn.sessionId ?? undefined;
-      turn = await timed("agentMs", () => runAgentTurn(buildFixPrompt(failures), { ...config, maxBudgetUsd: Math.max(0.5, options.maxBudgetUsd - costUsd) }, sessionId));
+      turn = await timed("agentMs", () => runAgentTurn(buildFixPrompt(failures), { ...config, maxBudgetUsd: Math.max(RUN_LIMITS.minFixBudgetUsd, options.maxBudgetUsd - costUsd) }, sessionId));
       ({ costUsd, turns, report } = accumulate(turn, costUsd, turns, report));
       attempts++;
     }

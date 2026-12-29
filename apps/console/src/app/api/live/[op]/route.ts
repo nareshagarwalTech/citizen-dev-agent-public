@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { getDb } from "@/db/client";
 import { currentUser } from "@/lib/auth";
 import { PERSONA_COOKIE, personaById } from "@/lib/personas";
+import { assertDailyBudget } from "@/server/daily-budget";
 import { runLive, type LiveEvent } from "@/server/live";
 import { UserError } from "@/server/requests";
 import { LIVE_OPS } from "./ops";
@@ -39,7 +41,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/live/[op]">
         }
       };
       try {
-        const result = await runLive(send, () => run({ form, user, persona }));
+        const result = await runLive(send, async () => {
+          // Every live operation runs an agent: check first, so a paused day changes nothing.
+          await assertDailyBudget(await getDb());
+          return run({ form, user, persona });
+        });
         send({ type: "done", ...result });
       } catch (error) {
         send({ type: "error", message: userMessage(error) });

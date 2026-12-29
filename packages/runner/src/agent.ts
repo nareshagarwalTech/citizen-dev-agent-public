@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { ALLOWED_TOOLS, DENIED_TOOLS } from "./limits.js";
 import { agentReportJsonSchema, agentReportSchema, type AgentReport, type RunEvent } from "./schemas.js";
 
 export type AgentConfig = {
@@ -24,9 +25,6 @@ export type AgentTurnResult = {
   errorSubtype: string | null;
   permissionDenials: number;
 };
-
-/** Tools the agent may use. Everything else is denied (permissionMode "dontAsk"); hooks narrow these further. */
-const ALLOWED_TOOLS = ["Read", "Grep", "Glob", "Edit", "Write", "MultiEdit", "Bash", "Skill", "Agent", "Task", "TodoWrite"];
 
 /**
  * Optional (CDA_KB_MCP=1): the knowledge base as an MCP server, so the agent searches it with the same hybrid
@@ -93,7 +91,7 @@ export async function runAgentTurn(
       settingSources: ["project"],
       permissionMode: "dontAsk",
       allowedTools: kbMcpServers(config.repoDir) ? [...ALLOWED_TOOLS, ...KB_MCP_TOOLS] : ALLOWED_TOOLS,
-      disallowedTools: ["WebFetch", "WebSearch"],
+      disallowedTools: DENIED_TOOLS,
       ...(kbMcpServers(config.repoDir) ? { mcpServers: kbMcpServers(config.repoDir) } : {}),
       systemPrompt: { type: "preset", preset: "claude_code" },
       outputFormat: { type: "json_schema", schema: agentReportJsonSchema as Record<string, unknown> },

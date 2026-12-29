@@ -4,6 +4,8 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import type { FeedbackTags } from "@/db/schema";
 import { getEnv } from "@/lib/env";
+import { MODEL_CALLS } from "@/lib/model-calls";
+import { assertDailyBudget } from "./daily-budget";
 import { recordCall } from "./llm";
 
 const SYSTEM = `You triage customer feedback for ABC Co, which buys used phones from consumers (trade-in quotes, shipping,
@@ -40,12 +42,14 @@ export async function triageFeedback(
   groups: OpenGroup[],
 ): Promise<{ tags: FeedbackTags; groupId: string | null; newGroupTitle: string } | null> {
   const env = getEnv();
+  const model = env[MODEL_CALLS.feedback.model];
   if (!env.ANTHROPIC_API_KEY) return null;
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
-    model: env.CHAT_MODEL,
-    max_tokens: 600,
-    output_config: { effort: "low", format: zodOutputFormat(triageSchema) },
+    model,
+    max_tokens: MODEL_CALLS.feedback.maxTokens,
+    output_config: { effort: MODEL_CALLS.feedback.effort, format: zodOutputFormat(triageSchema) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [
       {
@@ -59,7 +63,7 @@ export async function triageFeedback(
   } satisfies Anthropic.MessageStreamParams;
   const started = Date.now();
   const response = await client.messages.parse(params);
-  await recordCall(db, "feedback-triage", env.CHAT_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response });
+  await recordCall(db, "feedback-triage", model, response.usage, started, response.stop_reason ?? "ok", { params, response });
   const out = response.parsed_output;
   if (!out) return null;
   // Only an id that was offered counts; anything else starts a new group.

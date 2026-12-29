@@ -321,12 +321,12 @@ export const STEPS: ArchStep[] = [
 export const AGENT_ARCH: AgentArch[] = [
   {
     id: "ask",
-    name: "Ask agent (internal chat)",
+    name: "Ask agent",
     pattern: "Tool-use loop",
     model: "Claude Haiku 5.5",
     built: [
       "System prompt with the rules for citing [kb:id] and never inventing facts.",
-      "Seven read-only tools defined as JSON schema and validated with zod: search_knowledge, find_requests, get_request, board_summary, search_feedback, propose_request, note_unanswered.",
+      "Ten tools defined as JSON schema and validated with zod: search_knowledge, platform_architecture, list_knowledge, read_code, find_requests, get_request, board_summary, search_feedback, propose_request, note_unanswered. None can change a request.",
       "A hand-written loop: call the model, run the tools it asks for, send the results back, up to 6 rounds.",
       "The last 10 messages of the thread are kept on the server; the question is screened first.",
     ],

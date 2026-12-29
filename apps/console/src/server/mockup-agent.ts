@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Db } from "@/db/client";
 import { getEnv } from "@/lib/env";
+import { MODEL_CALLS } from "@/lib/model-calls";
+import { assertDailyBudget } from "./daily-budget";
 import { readAppFile } from "./app-repo";
 import { recordCall } from "./llm";
 import { callDetail, modelName, pipeText, step } from "./live";
@@ -28,6 +30,7 @@ export async function draftMockup(
   input: { story: StoryDraft; requestText: string; revision: number; feedback?: string },
 ): Promise<Mockup> {
   const env = getEnv();
+  const model = env[MODEL_CALLS.mockup.model];
   const screen = screenFor(input.requestText, input.story.impactedModules, `${input.story.title}\n${input.story.userStory}`);
   const candidates = SCREEN_SOURCES[screen] ?? [];
   const sources: Array<{ path: string; text: string }> = [];
@@ -45,11 +48,12 @@ export async function draftMockup(
   );
   const tokens = css.match(/:root\s*{[^}]*}/)?.[0] ?? "";
 
+  await assertDailyBudget(db);
   const client = new Anthropic();
   const params = {
-    model: env.STORY_MODEL,
-    max_tokens: 16_000,
-    output_config: { effort: "low", format: zodOutputFormat(mockupOutputSchema) },
+    model,
+    max_tokens: MODEL_CALLS.mockup.maxTokens,
+    output_config: { effort: MODEL_CALLS.mockup.effort, format: zodOutputFormat(mockupOutputSchema) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [
       {
@@ -67,18 +71,18 @@ export async function draftMockup(
   } satisfies Anthropic.MessageStreamParams;
   const started = Date.now();
   const response = await step(
-    `Mockup agent (${modelName(env.STORY_MODEL)}) drawing the screen`,
+    `Mockup agent (${modelName(model)}) drawing the screen`,
     (id) => pipeText(client.messages.stream(params), id).finalMessage(),
-    (r) => `${r.parsed_output?.screenTitle ?? "Preview"} · ${callDetail(env.STORY_MODEL, r.usage, started)}`,
+    (r) => `${r.parsed_output?.screenTitle ?? "Preview"} · ${callDetail(model, r.usage, started)}`,
   );
-  const costUsd = await recordCall(db, "mockup", env.STORY_MODEL, response.usage, started, response.stop_reason ?? "ok", { params, response });
+  const costUsd = await recordCall(db, "mockup", model, response.usage, started, response.stop_reason ?? "ok", { params, response });
   const out = response.parsed_output;
   if (!out) throw new Error("The mockup agent returned no preview.");
   return {
     screenTitle: out.screenTitle,
     html: sanitizeMockupHtml(out.html),
     notes: out.notes,
-    model: env.STORY_MODEL,
+    model,
     costUsd,
     sourceFiles: sources.map((s) => s.path),
     at: new Date().toISOString(),

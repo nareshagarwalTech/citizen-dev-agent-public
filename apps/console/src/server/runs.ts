@@ -6,6 +6,7 @@ import { workItemSchema, type RunEvent, type WorkItem } from "@cda/runner/schema
 import type { Db } from "@/db/client";
 import { requestEvents, requests, runEvents, runs, type RequestRow } from "@/db/schema";
 import { getEnv } from "@/lib/env";
+import { assertDailyBudget } from "./daily-budget";
 import { audit } from "./audit";
 import { actionsReport, actionsRunState, type ActionsReport, agentBranch, runMetaFromPr } from "./github";
 import { actorText, CLAUDE, setStage, type Actor } from "./request-events";
@@ -63,6 +64,7 @@ export async function startRun(
   input: { request: RequestRow | null; workItem: WorkItem; actor: Actor },
 ): Promise<string> {
   const env = getEnv();
+  await assertDailyBudget(db, "build");
   const active = await db.select({ id: runs.id }).from(runs).where(inArray(runs.status, ACTIVE_RUN_STATUSES));
   if (env.RUN_MODE === "local" && active.length > 0) {
     throw new Error(`Run ${active[0].id} is still in progress. Local mode builds one story at a time.`);
