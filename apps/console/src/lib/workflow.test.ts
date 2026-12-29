@@ -3,7 +3,7 @@ import { personaForRole, type Role } from "./personas";
 import { BOARD_COLUMNS, REQUEST_STATUSES, afterStoryApproval, can, check, inQueue, nextStep, stagesFor, type Action, type RequestStatus } from "./workflow";
 
 const as = (role: Role) => personaForRole(role);
-const req = (status: RequestStatus, extra: Partial<{ requester: string; storyKey: string | null; hasStory: boolean; hasPr: boolean }> = {}) => ({
+const req = (status: RequestStatus, extra: Partial<{ requester: string; storyKey: string | null; hasStory: boolean; hasPr: boolean; deleted: boolean }> = {}) => ({
   status,
   requester: "Priya Shah",
   storyKey: "GH-1",
@@ -121,21 +121,30 @@ describe("queues", () => {
   });
 });
 
-describe("discarding and splitting", () => {
-  it("lets the requester or product owner discard before approval, never after", () => {
-    const priya = { ...as("requester"), name: "Priya Shah" };
-    for (const status of ["questions", "preview", "story_review"] as const) {
-      expect(can(priya, "discard", req(status))).toBe(true);
-      expect(can(as("product_owner"), "discard", req(status))).toBe(true);
-      expect(can(as("tech_lead"), "discard", req(status))).toBe(false);
-      expect(can(as("product_owner"), "split", req(status))).toBe(true);
+describe("deleting, restoring and splitting", () => {
+  const leo = { ...as("requester"), name: "Leo Martins" };
+
+  it("lets the person who asked, the product owner or the admin delete at every stage", () => {
+    for (const status of REQUEST_STATUSES) {
+      for (const who of [as("requester"), as("product_owner"), as("admin")]) expect(can(who, "delete", req(status)), status).toBe(true);
+      for (const who of [leo, as("tech_lead"), as("developer"), as("qa")]) expect(can(who, "delete", req(status)), status).toBe(false);
     }
-    expect(can({ ...as("requester"), name: "Leo Martins" }, "discard", req("questions"))).toBe(false);
-    for (const status of ["drafting", "tech_review", "building", "qa", "done"] as const) {
-      expect(can(as("product_owner"), "discard", req(status))).toBe(false);
-    }
-    expect(can(as("product_owner"), "discard", req("failed", { storyKey: null }))).toBe(true);
-    expect(can(as("product_owner"), "discard", req("failed"))).toBe(false);
+  });
+
+  it("allows nothing but a restore on a deleted story, and keeps it out of every queue", () => {
+    const deleted = req("story_review", { deleted: true });
+    for (const action of ["approve_story", "reject", "split", "redraft", "delete"] as const) expect(can(as("product_owner"), action, deleted), action).toBe(false);
+    expect(can(as("product_owner"), "restore", deleted)).toBe(true);
+    expect(can(leo, "restore", deleted)).toBe(false);
+    expect(can(as("product_owner"), "restore", req("story_review"))).toBe(false);
+    expect(inQueue(as("product_owner"), req("story_review"))).toBe(true);
+    expect(inQueue(as("product_owner"), deleted)).toBe(false);
+  });
+
+  it("splits only before approval", () => {
+    expect(can(as("product_owner"), "split", req("story_review"))).toBe(true);
+    expect(can(as("product_owner"), "split", req("failed", { storyKey: null }))).toBe(true);
+    for (const status of ["drafting", "tech_review", "building", "qa", "done", "failed"] as const) expect(can(as("product_owner"), "split", req(status))).toBe(false);
   });
 
   it("keeps discarded requests off the board", () => {

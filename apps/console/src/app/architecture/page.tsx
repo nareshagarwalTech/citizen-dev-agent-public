@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { desc, isNull } from "drizzle-orm";
 import { Layers } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -41,6 +41,7 @@ async function AdminOnly() {
   const recent = await db
     .select({ id: requests.id, key: requests.storyKey, story: requests.story, text: requests.text, status: requests.status, createdAt: requests.createdAt })
     .from(requests)
+    .where(isNull(requests.deletedAt))
     .orderBy(desc(requests.createdAt))
     .limit(40);
   return <Architecture traces={recent.map((r) => ({ id: r.id, key: r.key, title: r.story?.title ?? r.text.slice(0, 90), status: r.status, createdAt: r.createdAt }))} />;

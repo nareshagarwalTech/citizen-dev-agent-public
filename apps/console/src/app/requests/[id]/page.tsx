@@ -1,11 +1,11 @@
 import { ChangeTip } from "@/components/change-tip";
 import { Fold } from "@/components/fold";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowDown, ArrowRight, ChevronLeft, CircleCheck, CircleSlash, CircleX, Split } from "lucide-react";
+import { ArrowDown, ArrowRight, ChevronLeft, CircleCheck, CircleSlash, CircleX, Split, Trash2 } from "lucide-react";
 import { Suspense, type CSSProperties } from "react";
 import { SwitchToButton } from "@/components/acting-as-select";
 import { BUSY_STATUSES, STAGE_ICON, StageIcon, StatusIcon } from "@/components/stage-icon";
@@ -24,7 +24,7 @@ import { requestCallCosts } from "@/server/llm";
 import { CostCard } from "./cost-card";
 import { editableText, getRequest, refreshMerge, splitParts, subject } from "@/server/requests";
 import { CRITIQUE_AREAS, CRITIQUE_RUBRIC, critiqueIssues, verdictReason } from "@/server/critic-schema";
-import { ACTIVE_RUN_STATUSES, refreshActionsRun, repairStoppedReport } from "@/server/runs";
+import { ACTIVE_RUN_STATUSES, buildInProgress, refreshActionsRun, repairStoppedReport } from "@/server/runs";
 import {
   approvePlanAction,
   mergeAction,
@@ -38,7 +38,7 @@ import {
   uatAcceptAction,
 } from "../actions";
 import { AssessmentCard } from "./assessment";
-import { AnswerForm, BugForm, BuildQuestionsForm, DecisionForm, DiscardButton, QaChecklist, SignoffAnswerForm, SignoffRequestForm, SplitButton } from "./forms";
+import { AnswerForm, BugForm, BuildQuestionsForm, DecisionForm, DeleteButton, QaChecklist, RestoreButton, SignoffAnswerForm, SignoffRequestForm, SplitButton } from "./forms";
 import { EditRequestDisclosure, MockupViewer, PreviewActions } from "./preview-panel";
 import { DecisionRecord, NextHop, ReviewChecklist, Scorecard, StageAdviceBlock, StageKpiStrip, stageRan } from "./stage-panel";
 import { stageEvidence, type StageEvidence } from "@/server/stage-evidence";
@@ -93,6 +93,7 @@ async function RequestDetail({ params, searchParams }: Pick<PageProps<"/requests
   r = (await getRequest(db, id))!;
   r = await refreshMerge(db, r).catch(() => r!);
 
+  const [building] = await db.select({ id: runs.id }).from(runs).where(and(eq(runs.requestId, r.id), buildInProgress)).limit(1);
   const [requestRuns, events, sources, preview, callCosts] = await Promise.all([
     db.select().from(runs).where(eq(runs.requestId, r.id)).orderBy(desc(runs.startedAt)),
     listRequestEvents(db, r.id),
@@ -177,6 +178,16 @@ async function RequestDetail({ params, searchParams }: Pick<PageProps<"/requests
         </blockquote>
       </div>
 
+      {r.deletedAt ? (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm" data-testid="deleted-banner">
+          <Trash2 size={16} className="text-warn" aria-hidden="true" />
+          <p className="min-w-0 flex-1 basis-52">
+            <strong>{r.deletedBy} deleted this story</strong> on {when(r.deletedAt)}. Nothing happens to it unless someone restores it.
+          </p>
+          {can(persona, "restore", subject(r)) ? <RestoreButton id={r.id} /> : null}
+        </div>
+      ) : null}
+
       {parts.length ? <SplitFamily current={r} original={splitOriginal} parts={parts} /> : null}
 
       <Timeline r={r} events={events} selected={selected.id} />
@@ -216,7 +227,7 @@ async function RequestDetail({ params, searchParams }: Pick<PageProps<"/requests
               state={state === "done" && selected.id !== "done" && !stageRan(events, selected) ? "upcoming" : state}
             />
 
-            {state === "current" ? (
+            {state === "current" && !r.deletedAt ? (
               <Suspense fallback={<p className="rounded-md border border-brand/30 p-3 text-sm text-brand">Claude is reading the evidence for this stage…</p>}>
                 <StageAdviceBlock r={r} evidence={evidence} />
               </Suspense>
@@ -249,7 +260,9 @@ async function RequestDetail({ params, searchParams }: Pick<PageProps<"/requests
               className={`scroll-mt-4 space-y-2 rounded-lg border p-3 ${state === "current" ? "border-brand/50 bg-brand/[0.04]" : "border-line"}`}
             >
               <h3 className="font-semibold">{state === "current" ? "Decide and submit" : state === "done" ? "Decision" : "What happens here"}</h3>
-              {state === "current" ? (
+              {r.deletedAt ? (
+                <p className="text-sm text-muted">This story was deleted, so there is nothing to decide.</p>
+              ) : state === "current" ? (
                 <>
                   <YourMove
                     split={r.status === "discarded" && parts.length > 0}
@@ -346,6 +359,17 @@ async function RequestDetail({ params, searchParams }: Pick<PageProps<"/requests
               <p className="text-muted">None yet.</p>
             )}
           </section>
+          {r.deletedAt ? null : (
+            <section className="card space-y-2" aria-label="Delete this story">
+              {!can(persona, "delete", subject(r)) ? (
+                <p className="text-muted">To delete this story, act as the person who asked for it, the product owner or the platform admin.</p>
+              ) : building ? (
+                <p className="text-muted">Claude is building this story. You can delete it when the build finishes.</p>
+              ) : (
+                <DeleteButton id={r.id} hasPr={!!r.prUrl} merged={r.status === "done"} />
+              )}
+            </section>
+          )}
         </aside>
       </div>
     </div>
@@ -1048,11 +1072,6 @@ function YourMove({
         ) : (
           <p className="text-sm text-muted">{verdict && !verdict.ok ? verdict.reason : "Nothing to do here right now."}</p>
         ))}
-      {ok("discard") ? (
-        <div className="flex justify-end border-t border-line pt-3">
-          <DiscardButton id={r.id} />
-        </div>
-      ) : null}
     </section>
   );
 }

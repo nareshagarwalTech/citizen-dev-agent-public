@@ -9,7 +9,8 @@ import {
   UserError,
   acceptPreview,
   approvePlan,
-  discardRequest,
+  deleteRequest,
+  restoreRequest,
   giveSignoff,
   mergeRequest,
   rerunChecks,
@@ -157,15 +158,24 @@ export async function acceptPreviewAction(_prev: FormState, formData: FormData):
   return decide(formData, async (id, note) => void (await acceptPreview(await getDb(), persona, id, note || undefined)));
 }
 
-/** Discard a request that isn't approved yet, then go back to the board. */
-export async function discardAction(_prev: FormState, formData: FormData): Promise<FormState> {
+/** Restore a deleted story: it opens at the stage it was in. */
+export async function restoreAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { persona } = await requireActor();
+  const id = field(formData, "id");
+  const result = await decide(formData, async () => restoreRequest(await getDb(), persona, id));
+  if (result.error) return result;
+  redirect(`/requests/${id}`);
+}
+
+/** Delete a story at any stage, then go back to the board. */
+export async function deleteAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const { persona } = await requireActor();
   try {
-    await discardRequest(await getDb(), persona, field(formData, "id"), field(formData, "note"));
+    await deleteRequest(await getDb(), persona, field(formData, "id"), field(formData, "note"));
   } catch (error) {
     return { error: message(error) };
   }
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   redirect("/");
 }
 

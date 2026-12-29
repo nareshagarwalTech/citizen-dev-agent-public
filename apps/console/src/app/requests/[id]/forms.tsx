@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { LiveSteps, useLive } from "@/components/live";
 import { SubmitButton } from "@/components/processing";
 import type { StoryQuestion } from "@/server/story-schema";
-import { answerBuildAction, discardAction, giveSignoffAction, qaSignoffAction, reportBugAction, requestSignoffAction, type FormState } from "../actions";
+import { answerBuildAction, deleteAction, giveSignoffAction, qaSignoffAction, reportBugAction, requestSignoffAction, restoreAction, type FormState } from "../actions";
 
 type ServerAction = (prev: FormState, data: FormData) => Promise<FormState>;
 const noop: ServerAction = async () => ({});
@@ -318,35 +318,52 @@ export function SignoffAnswerForm({ id }: { id: string }) {
   );
 }
 
-/** Discard a request that isn't approved yet. Two steps, so a stray click can't lose it. */
-export function DiscardButton({ id }: { id: string }) {
-  const [state, action, pending] = useActionState(discardAction, {});
+/** Delete a story at any stage. Two steps, so a stray tap can't remove it. */
+export function DeleteButton({ id, hasPr, merged }: { id: string; hasPr: boolean; merged: boolean }) {
+  const [state, action, pending] = useActionState(deleteAction, {});
   const [confirming, setConfirming] = useState(false);
   if (!confirming) {
     return (
       <button type="button" className="btn-quiet text-danger" onClick={() => setConfirming(true)}>
-        <Trash2 size={15} aria-hidden="true" /> Discard request
+        <Trash2 size={15} aria-hidden="true" /> Delete story
       </button>
     );
   }
   return (
-    <form action={action} className="w-full space-y-2 rounded-md border border-danger/40 bg-danger/5 p-3 text-sm" data-testid="discard-confirm">
+    <form action={action} className="w-full space-y-2 rounded-md border border-danger/40 bg-danger/5 p-3 text-sm" data-testid="delete-confirm">
       <input type="hidden" name="id" value={id} />
-      <p className="font-medium text-danger">Discard this request?</p>
-      <p className="text-muted">It leaves the board and nothing gets built. Its history stays in the activity log.</p>
-      <label htmlFor="discard-note" className="sr-only">
+      <p className="font-medium text-danger">Delete this story?</p>
+      <p className="text-muted">
+        It leaves the board and everyone&apos;s queue. You can restore it from Deleted stories, under the board.
+        {merged ? " The code that was already merged stays live." : hasPr ? " Its pull request stays open in GitHub." : ""}
+      </p>
+      <label htmlFor="delete-note" className="sr-only">
         Reason (optional)
       </label>
-      <input id="discard-note" name="note" className="field" placeholder="Reason (optional), e.g. duplicate of another request" />
+      <input id="delete-note" name="note" className="field" placeholder="Reason (optional), e.g. duplicate" />
       <ErrorText state={state} />
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn bg-danger" disabled={pending} aria-busy={pending}>
-          <Trash2 size={15} aria-hidden="true" /> {pending ? "Discarding…" : "Yes, discard it"}
+          <Trash2 size={15} aria-hidden="true" /> {pending ? "Deleting…" : "Yes, delete it"}
         </button>
         <button type="button" className="btn-quiet" onClick={() => setConfirming(false)} disabled={pending}>
           Keep it
         </button>
       </div>
+    </form>
+  );
+}
+
+/** Puts a deleted story back at the stage it was in. */
+export function RestoreButton({ id }: { id: string }) {
+  const [state, action, pending] = useActionState(restoreAction, {});
+  return (
+    <form action={action} className="space-y-1">
+      <input type="hidden" name="id" value={id} />
+      <button type="submit" className="btn-quiet" disabled={pending} aria-busy={pending}>
+        <RotateCcw size={15} aria-hidden="true" /> {pending ? "Restoring…" : "Restore"}
+      </button>
+      <ErrorText state={state} />
     </form>
   );
 }

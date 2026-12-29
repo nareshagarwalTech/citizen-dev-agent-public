@@ -27,8 +27,8 @@ export type PreviewStatus = {
 /** Stages where a story can have a running preview: from the build until the merge. */
 const PREVIEWABLE: RequestStatus[] = ["building", "code_review", "qa", "uat", "ready_to_merge", "escalated", "failed"];
 
-export function canPreview(r: { status: RequestStatus; prBranch: string | null; mergedAt: Date | null }): boolean {
-  return !r.mergedAt && PREVIEWABLE.includes(r.status) && (r.status === "building" || !!r.prBranch);
+export function canPreview(r: { status: RequestStatus; prBranch: string | null; mergedAt: Date | null; deletedAt: Date | null }): boolean {
+  return !r.mergedAt && !r.deletedAt && PREVIEWABLE.includes(r.status) && (r.status === "building" || !!r.prBranch);
 }
 
 /** Reads the build out of the Vercel bot's pull request comment, which it rewrites on every deployment. */

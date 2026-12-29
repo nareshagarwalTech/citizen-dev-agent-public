@@ -59,12 +59,13 @@ describe("changed screens", () => {
 });
 
 describe("when a story can be previewed", () => {
-  const r = { prBranch: "agent/GH-1-x", mergedAt: null };
+  const r = { prBranch: "agent/GH-1-x", mergedAt: null, deletedAt: null };
   it("is from the build until the merge", () => {
     expect(canPreview({ ...r, status: "building", prBranch: null })).toBe(true);
     expect(canPreview({ ...r, status: "qa" })).toBe(true);
     expect(canPreview({ ...r, status: "escalated", prBranch: null })).toBe(false);
     expect(canPreview({ ...r, status: "story_review" })).toBe(false);
     expect(canPreview({ ...r, status: "done", mergedAt: new Date() })).toBe(false);
+    expect(canPreview({ ...r, status: "qa", deletedAt: new Date() })).toBe(false);
   });
 });

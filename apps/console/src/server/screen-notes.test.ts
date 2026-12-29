@@ -45,7 +45,7 @@ const pending = { askedBy: lead.name, to: qa.name, question: "Is this fine?", at
 /** Every action that takes text from a person after the request was created. */
 const WRITES: Array<{ name: string; status: RequestStatus; over?: Partial<typeof requests.$inferInsert>; run: (id: string, text: string) => Promise<unknown> }> = [
   { name: "answer", status: "questions", run: (id, t) => actions.answerQuestions(db, requester, id, [{ question: "Which one?", answer: t }]) },
-  { name: "discard", status: "story_review", run: (id, t) => actions.discardRequest(db, requester, id, t) },
+  { name: "delete", status: "story_review", run: (id, t) => actions.deleteRequest(db, requester, id, t) },
   { name: "accept preview", status: "preview", run: (id, t) => actions.acceptPreview(db, requester, id, t) },
   { name: "revise preview", status: "preview", run: (id, t) => actions.revisePreview(db, requester, id, t) },
   { name: "redraw preview", status: "preview", run: (id, t) => actions.redrawPreview(db, requester, id, t) },

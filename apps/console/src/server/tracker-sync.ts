@@ -1,4 +1,4 @@
-import { eq, like } from "drizzle-orm";
+import { and, eq, isNull, like } from "drizzle-orm";
 import { workItemSchema } from "@cda/runner/schemas";
 import type { Db } from "@/db/client";
 import { requests, type RequestRow } from "@/db/schema";
@@ -50,7 +50,12 @@ async function runSync(db: Db): Promise<{ started: string[]; skipped: string[] }
     const { acceptanceCriteria, description } = splitCriteria(issue.description);
     const labelled = (["high", "medium", "low"] as const).find((t) => issue.labels.some((l) => new RegExp(`risk[-:]${t}`).test(l)));
     const riskTier = labelled === "high" ? "high" : labelled === "low" && !injection.length ? "low" : "medium";
-    const [existing] = await db.select().from(requests).where(eq(requests.storyKey, issue.key));
+    const rows = await db.select().from(requests).where(eq(requests.storyKey, issue.key));
+    const existing = rows.find((r) => !r.deletedAt);
+    if (!existing && rows.length) {
+      skipped.push(await hold(tracker, issue.key, "This story was deleted in the console. Restore it there"));
+      continue;
+    }
     const request: RequestRow =
       existing ??
       (
@@ -190,11 +195,11 @@ async function hold(tracker: Tracker, key: string, reason: string): Promise<stri
 /** A bug names its story (`#12` / `ABC-12`) or the PR it was found on (`#8`). */
 async function findRequestWithPr(db: Db, bug: TrackerIssue): Promise<RequestRow | null> {
   for (const key of bug.linkedKeys) {
-    const [row] = await db.select().from(requests).where(eq(requests.storyKey, key));
+    const [row] = await db.select().from(requests).where(and(eq(requests.storyKey, key), isNull(requests.deletedAt)));
     if (row?.prBranch) return row;
   }
   for (const n of bug.linkedPrNumbers) {
-    const [row] = await db.select().from(requests).where(like(requests.prUrl, `%/pull/${n}`));
+    const [row] = await db.select().from(requests).where(and(like(requests.prUrl, `%/pull/${n}`), isNull(requests.deletedAt)));
     if (row?.prBranch) return row;
   }
   return null;

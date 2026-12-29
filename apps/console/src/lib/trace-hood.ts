@@ -248,7 +248,13 @@ export const EVENT_HOOD: Record<string, Hood> = {
   requested_changes: { what: "The tech lead sent the story back.", code: [`${CONSOLE}/server/requests.ts · requestChanges()`] },
   sent_back: { what: "Sent back to the requester with questions.", code: [`${CONSOLE}/server/requests.ts · sendBack()`] },
   rejected: { what: "Rejected.", code: [`${CONSOLE}/server/requests.ts · rejectStory()`] },
-  discarded: { what: "Discarded.", code: [`${CONSOLE}/server/requests.ts · discardRequest()`] },
+  discarded: { what: "Discarded before approval. Newer stories are deleted instead, which can be undone.", code: [`${CONSOLE}/server/requests.ts · deleteRequest()`] },
+  deleted: {
+    what: "Someone deleted the story. It is hidden, not erased: its status, calls, builds and costs stay.",
+    code: [`${CONSOLE}/server/requests.ts · deleteRequest()`, `${CONSOLE}/lib/workflow.ts · check()`],
+    guards: ["Refused while a build is running", "No agent or build starts for a deleted story"],
+  },
+  restored: { what: "The story was restored at the stage it was in.", code: [`${CONSOLE}/server/requests.ts · restoreRequest()`] },
   split: { what: "Split into smaller requests, each drafted on its own.", code: [`${CONSOLE}/server/requests.ts · splitRequest()`] },
   build_started: {
     what: "The console dispatched the build to GitHub Actions in the client's repo.",
