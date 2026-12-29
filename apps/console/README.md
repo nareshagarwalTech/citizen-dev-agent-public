@@ -39,6 +39,14 @@ a guardrail, change that file too: `src/lib/agents.test.ts` fails when it and th
 Claude pauses until midnight Central time once chat, drafting and builds have cost `DAILY_BUDGET_USD` in a day (default 25).
 The check is in `src/server/daily-budget.ts`. Call it before any new model call or build.
 
+## Try the change
+
+From the build until the merge, a request shows its change running: the Vercel preview of its pull request, in desktop,
+tablet or phone width. The page checks for a new version by itself (`src/server/live-preview.ts`). The client app decides
+whether the console may show it in a frame (`frame-ancestors`, previews only); when it may not, the card opens the preview
+in its own tab. Anyone with a preview's address can open it unless Vercel's deployment protection is on, so keep real
+customer data out of preview databases.
+
 ## Brand
 
 - **Name:** Citizen Dev. **Promise:** "Ideas become projects. Bugs get fixed." (`TAGLINE` in `src/components/brand.tsx`)

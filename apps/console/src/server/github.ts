@@ -1,4 +1,5 @@
 import { getEnv } from "@/lib/env";
+import { parsePreviewBuild, safePreviewUrl, type PreviewBuild } from "@/lib/live-preview";
 
 /** Read-only GitHub lookups for the console: preview deployments and agent runs in Actions. */
 
@@ -36,6 +37,32 @@ export async function previewUrlForBranch(branch: string): Promise<{ url: string
   const comments = await gh<Array<{ user: { login: string }; body: string }>>(`/issues/${prs[0].number}/comments?per_page=50`);
   const vercel = comments?.filter((c) => c.user.login === "vercel[bot]").at(-1);
   return vercel ? parseVercelComment(vercel.body) : null;
+}
+
+/** The preview build of a branch with the version it serves, also while it is still building. Null when there is none yet. */
+export async function previewBuild(branch: string): Promise<PreviewBuild | null> {
+  const owner = getEnv().GITHUB_REPO.split("/")[0];
+  const prs = await gh<Array<{ number: number }>>(`/pulls?head=${owner}:${encodeURIComponent(branch)}&state=open`);
+  if (prs?.[0]) {
+    const comments = await gh<Array<{ user: { login: string }; body: string }>>(`/issues/${prs[0].number}/comments?per_page=100`);
+    const vercel = comments?.filter((c) => c.user.login === "vercel[bot]").at(-1);
+    const build = vercel ? parsePreviewBuild(vercel.body) : null;
+    if (build) return build;
+  }
+  // Without the comment, the deployments GitHub records say the same.
+  const [d] = (await gh<Array<{ id: number }>>(`/deployments?ref=${encodeURIComponent(branch)}&per_page=1`)) ?? [];
+  if (!d) return null;
+  const [latest] = (await gh<Array<{ state: string; environment_url?: string; log_url?: string }>>(`/deployments/${d.id}/statuses?per_page=1`)) ?? [];
+  const url = safePreviewUrl(latest?.environment_url);
+  const state = latest?.state === "success" ? "ready" : /error|failure/.test(latest?.state ?? "") ? "failed" : "building";
+  return state === "ready" && !url ? null : { state, url, version: String(d.id), logUrl: latest?.log_url || null };
+}
+
+/** The paths a pull request changes. Empty when GitHub can't be read. */
+export async function prPaths(prUrl: string): Promise<string[]> {
+  const n = prUrl.match(/\/pull\/(\d+)/)?.[1];
+  const files = n ? await gh<Array<{ filename: string }>>(`/pulls/${n}/files?per_page=100`) : null;
+  return (files ?? []).map((f) => f.filename);
 }
 
 /** Reads the preview link and state from the Vercel bot's PR comment table. */
