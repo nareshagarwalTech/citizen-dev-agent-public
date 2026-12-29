@@ -1,15 +1,15 @@
 import { StartCards } from "@/components/start-cards";
 import { PageHeader } from "@/components/page-header";
-import { inArray, isNotNull, sql } from "drizzle-orm";
+import { count, inArray, isNotNull, sql } from "drizzle-orm";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { ArrowRight, Hand, KanbanSquare, MessageCircleQuestion, MessageSquareText, Split } from "lucide-react";
+import { ArrowRight, Hand, KanbanSquare, MessageCircleQuestion, MessageSquareText, Split, Trash2 } from "lucide-react";
 import { STAGE_ICON, StageIcon, StatusIcon } from "@/components/stage-icon";
 import { money, RiskPill } from "@/components/status";
 import { HELP, helpText, kpiHelp } from "@/lib/metric-help";
 import { getDb } from "@/db/client";
-import { requestEvents, runs, type RequestRow } from "@/db/schema";
+import { requestEvents, requests, runs, type RequestRow } from "@/db/schema";
 import { requireActor } from "@/lib/auth";
 import { getEnv } from "@/lib/env";
 import { ROLE_LABEL, type Persona } from "@/lib/personas";
@@ -45,6 +45,9 @@ async function Board() {
   const openGaps = (await listGapGroups(db)).filter((g) => g.status === "open");
   const feedbackOpen = (await groupCounts(db)).open;
   const [{ buildCost }] = await db.select({ buildCost: sql<number>`coalesce(sum(${runs.costUsd}), 0)::float` }).from(runs);
+  // Every request, deleted ones too: deleting a story doesn't take back what it cost.
+  const [{ storyCost }] = await db.select({ storyCost: sql<number>`coalesce(sum(${requests.storyCostUsd} + ${requests.planCostUsd}), 0)::float` }).from(requests);
+  const [{ deleted }] = await db.select({ deleted: count() }).from(requests).where(isNotNull(requests.deletedAt));
   const moves = (await db
     .select({ requestId: requestEvents.requestId, at: requestEvents.at, toStatus: requestEvents.toStatus })
     .from(requestEvents)
@@ -95,7 +98,7 @@ async function Board() {
           </span>
         </Link>
       ) : null}
-      <Kpis rows={rows} persona={persona} buildCost={buildCost} />
+      <Kpis rows={rows} persona={persona} aiCost={storyCost + buildCost} />
       {/* Phones: stages stack and empty ones are hidden. From md up: columns that scroll sideways. */}
       <div className="flex flex-col gap-3 pb-3 md:flex-row md:overflow-x-auto" role="list" aria-label="Stages">
         {BOARD_COLUMNS.map((col) => {
@@ -134,6 +137,11 @@ async function Board() {
         })}
       </div>
       <TrackPrForm />
+      {deleted ? (
+        <Link href="/deleted" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted hover:text-foreground">
+          <Trash2 size={15} aria-hidden="true" /> Deleted stories ({deleted})
+        </Link>
+      ) : null}
     </>
   );
 }
@@ -247,7 +255,7 @@ function StageNumbers({ k, stage }: { k: StageKpi; stage: string }) {
 }
 
 /** Six plain numbers with a line each on what they mean, so anyone can read the board's health at a glance. */
-function Kpis({ rows, persona, buildCost }: { rows: RequestRow[]; persona: Persona; buildCost: number }) {
+function Kpis({ rows, persona, aiCost }: { rows: RequestRow[]; persona: Persona; aiCost: number }) {
   const closed = new Set(["done", "rejected", "discarded"]);
   const open = rows.filter((r) => !closed.has(r.status));
   const mine = rows.filter((r) => inQueue(persona, subject(r)));
@@ -258,7 +266,6 @@ function Kpis({ rows, persona, buildCost }: { rows: RequestRow[]; persona: Perso
   const shippedRecent = shipped.filter((r) => (r.mergedAt ?? r.updatedAt).getTime() >= monthAgo).length;
   const cycle = shipped.filter((r) => r.mergedAt).map((r) => (r.mergedAt!.getTime() - r.createdAt.getTime()) / 86_400_000);
   const avgDays = cycle.length ? cycle.reduce((a, b) => a + b, 0) / cycle.length : null;
-  const aiCost = rows.reduce((n, r) => n + r.storyCostUsd + r.planCostUsd, 0) + buildCost;
 
   const tiles: Array<{ label: string; value: string; hint: string; tone?: string; href?: string }> = [
     { label: "Waiting on you", value: String(mine.length), hint: `Requests where ${persona.name.split(" ")[0]} has the next step`, tone: mine.length ? "text-brand" : undefined, href: "/queue" },

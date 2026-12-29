@@ -48,12 +48,12 @@ export async function agentActivity(db: Db): Promise<AgentActivity[]> {
   });
 }
 
-export type RequestActivity = { id: string; title: string; key: string | null; status: string; updatedAt: Date; calls: number; builds: number; costUsd: number };
+export type RequestActivity = { id: string; title: string; key: string | null; status: string; updatedAt: Date; deleted: boolean; calls: number; builds: number; costUsd: number };
 
-/** The most recently changed requests, with how much there is to look at in each. */
+/** The most recently changed requests, deleted ones included (their traces and costs stay), with how much there is to look at in each. */
 export async function recentRequests(db: Db, limit = 20): Promise<RequestActivity[]> {
   const rows = await db
-    .select({ id: requests.id, story: requests.story, text: requests.text, key: requests.storyKey, status: requests.status, updatedAt: requests.updatedAt })
+    .select({ id: requests.id, story: requests.story, text: requests.text, key: requests.storyKey, status: requests.status, updatedAt: requests.updatedAt, deletedAt: requests.deletedAt })
     .from(requests)
     .orderBy(desc(requests.updatedAt))
     .limit(limit);
@@ -72,6 +72,7 @@ export async function recentRequests(db: Db, limit = 20): Promise<RequestActivit
       key: r.key,
       status: r.status,
       updatedAt: r.updatedAt,
+      deleted: !!r.deletedAt,
       calls: Number(c?.n ?? 0),
       builds: Number(b?.n ?? 0),
       costUsd: Number(c?.cost ?? 0) + Number(b?.cost ?? 0),

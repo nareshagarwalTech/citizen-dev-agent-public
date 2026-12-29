@@ -52,6 +52,9 @@ export const requests = pgTable("requests", {
   splitFrom: uuid("split_from"),
   /** For a part of a split request: its position, 1-based, and how many parts there are. */
   splitPart: jsonb("split_part").$type<{ index: number; of: number; title: string }>(),
+  /** Set when someone deleted the story. The row stays, so it can be restored and its costs and history still add up. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  deletedBy: text("deleted_by"),
 });
 
 export type Signoff = {

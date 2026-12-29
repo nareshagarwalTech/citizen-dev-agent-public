@@ -76,6 +76,7 @@ export const LIVE_OPS: Record<string, Op> = {
     const db = await getDb();
     const r = await getRequest(db, id);
     if (!r) throw new UserError("Request not found.");
+    if (r.deletedAt) throw new UserError("This story was deleted. Restore it first.");
     const stage = adviceStage(r);
     if (!stage) throw new UserError("Claude doesn't advise on this stage.");
     const advice = await writeAdvice(db, r, await stageEvidence(db, r, stage));

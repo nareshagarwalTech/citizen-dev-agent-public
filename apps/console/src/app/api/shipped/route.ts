@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import { requests } from "@/db/schema";
@@ -13,7 +13,7 @@ export async function GET() {
   const rows = await (await getDb())
     .select()
     .from(requests)
-    .where(eq(requests.status, "done"))
+    .where(and(eq(requests.status, "done"), isNull(requests.deletedAt)))
     .orderBy(desc(requests.mergedAt))
     .limit(50);
   return Response.json(

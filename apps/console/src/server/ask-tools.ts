@@ -1,4 +1,4 @@
-import { asc, desc, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { kbChunks, requestEvents, requests, type AskSource, type RequestRow } from "@/db/schema";
@@ -98,7 +98,7 @@ export async function searchKnowledgeTool(db: Db, input: z.infer<(typeof TOOL_IN
 }
 
 export async function findRequestsTool(db: Db, input: z.infer<(typeof TOOL_INPUTS)["find_requests"]>): Promise<ToolResult> {
-  const rows = await db.select().from(requests).orderBy(desc(requests.updatedAt)).limit(500);
+  const rows = await db.select().from(requests).where(isNull(requests.deletedAt)).orderBy(desc(requests.updatedAt)).limit(500);
   const words = (input.text ?? "").toLowerCase().split(/\W+/).filter((w) => w.length > 2);
   const statuses = input.stage ? (BOARD_COLUMNS.find((c) => c.id === input.stage)?.statuses ?? []) : null;
   const matches = rows
@@ -130,7 +130,7 @@ export async function getRequestTool(db: Db, input: z.infer<(typeof TOOL_INPUTS)
   const [r] = await db
     .select()
     .from(requests)
-    .where(isUuid ? eq(requests.id, key) : or(sql`lower(${requests.storyKey}) = lower(${key})`, sql`${requests.id}::text like ${`${key.toLowerCase()}%`}`))
+    .where(and(isNull(requests.deletedAt), isUuid ? eq(requests.id, key) : or(sql`lower(${requests.storyKey}) = lower(${key})`, sql`${requests.id}::text like ${`${key.toLowerCase()}%`}`)))
     .limit(1);
   if (!r) return { content: JSON.stringify({ error: `No request with key ${key}.` }), sources: [], note: `no request ${key}` };
   const events = await db.select().from(requestEvents).where(eq(requestEvents.requestId, r.id)).orderBy(asc(requestEvents.at));
@@ -158,7 +158,7 @@ export async function getRequestTool(db: Db, input: z.infer<(typeof TOOL_INPUTS)
 
 export async function boardSummaryTool(db: Db): Promise<ToolResult> {
   const [all, moves] = await Promise.all([
-    db.select({ id: requests.id, status: requests.status, createdAt: requests.createdAt }).from(requests),
+    db.select({ id: requests.id, status: requests.status, createdAt: requests.createdAt }).from(requests).where(isNull(requests.deletedAt)),
     db.select({ requestId: requestEvents.requestId, at: requestEvents.at, toStatus: requestEvents.toStatus }).from(requestEvents).where(isNotNull(requestEvents.toStatus)),
   ]);
   const kpis = stageKpis(all, moves as StageMove[], new Date());

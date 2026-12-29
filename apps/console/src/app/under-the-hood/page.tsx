@@ -67,6 +67,7 @@ async function Hood() {
                       {r.title}
                     </span>
                     <StatusPill status={r.status} />
+                    {r.deleted ? <span className="pill">Deleted</span> : null}
                   </span>
                   <span className="block text-xs text-muted">
                     {r.calls} model call{r.calls === 1 ? "" : "s"} · {r.builds} build{r.builds === 1 ? "" : "s"} · {money(r.costUsd)} · {when(r.updatedAt)}

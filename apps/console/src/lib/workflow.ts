@@ -93,7 +93,8 @@ export type Action =
   | "report_bug"
   | "qa_signoff"
   | "uat_accept"
-  | "discard"
+  | "delete"
+  | "restore"
   | "split"
   | "request_signoff"
   | "give_signoff"
@@ -109,6 +110,8 @@ type Subject = {
   hasPr: boolean;
   /** The person asked to sign off the plan in tech review, while they haven't answered. */
   signoffPending?: string | null;
+  /** Deleted stories keep their status, but nothing can happen to them until someone restores them. */
+  deleted?: boolean;
 };
 
 /** Who still has to answer a sign-off request, if anyone. */
@@ -126,9 +129,17 @@ export function check(persona: Persona, action: Action, r: Subject): { ok: true 
   const raiser = persona.name === r.requester;
   const asker: Role = customer ? "product_owner" : "requester";
 
+  if (r.deleted && action !== "restore") return deny("This story was deleted. Restore it first.");
+
   switch (action) {
     case "submit":
       return { ok: true };
+    case "delete":
+    case "restore":
+      // At any stage: a deleted story can be restored. A build that is still running is checked on the server.
+      if (action === "restore" && !r.deleted) return deny("This story isn't deleted.");
+      if (raiser || role === "product_owner" || role === "admin") return { ok: true };
+      return deny("The person who asked for it, the product owner or the platform admin can do this.", "product_owner");
     case "answer":
       if (!at("questions")) return deny("This request is not waiting for answers.");
       return role === "requester" || role === "product_owner" ? { ok: true } : deny("The requester or product owner answers Claude's questions.", asker);
@@ -180,11 +191,10 @@ export function check(persona: Persona, action: Action, r: Subject): { ok: true 
       if (!at("uat")) return deny("This story is not in UAT.");
       if (role === "requester" || raiser || (role === "product_owner" && customer)) return { ok: true };
       return deny(customer ? "Waiting for the product owner to accept it for the customer." : "Waiting for the requester to accept it.", asker);
-    case "discard":
     case "split":
-      // Until the product owner approves, nothing exists outside the console (no issue, no code), so it can go.
+      // Until the product owner approves, nothing exists outside the console (no issue, no code), so it can be replaced.
       if (!at("questions", "preview", "story_review") && !(at("failed") && !r.storyKey)) {
-        return deny(action === "split" ? "Only a story that isn't approved yet can be split." : "Only a request that isn't approved yet can be discarded.");
+        return deny("Only a story that isn't approved yet can be split.");
       }
       if (role === "product_owner" || raiser) return { ok: true };
       return deny("The requester or the product owner can do this.", "product_owner");
@@ -208,6 +218,7 @@ export function can(persona: Persona, action: Action, r: Subject): boolean {
 
 /** What lands in a persona's queue: requests whose current stage they own. */
 export function inQueue(persona: Persona, r: Subject): boolean {
+  if (r.deleted) return false;
   // Someone asked to sign off a plan has it in their queue until they answer; the tech lead waits meanwhile.
   if (r.status === "tech_review" && r.signoffPending) return r.signoffPending === persona.name;
   // Requester stages belong to whoever raised the request, whatever their role.

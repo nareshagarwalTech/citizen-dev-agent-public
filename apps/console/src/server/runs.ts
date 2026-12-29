@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { and, desc, eq, gt, gte, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, ne, sql } from "drizzle-orm";
 import { workItemSchema, type RunEvent, type WorkItem } from "@cda/runner/schemas";
 import type { Db } from "@/db/client";
 import { requestEvents, requests, runEvents, runs, type RequestRow } from "@/db/schema";
@@ -11,9 +11,13 @@ import { audit } from "./audit";
 import { actionsReport, actionsRunState, type ActionsReport, agentBranch, runMetaFromPr } from "./github";
 import { actorText, CLAUDE, setStage, type Actor } from "./request-events";
 import { getTracker } from "./tracker";
+import { UserError } from "./user-error";
 import { parseBuildQuestions, questionsNote } from "@/lib/build-questions";
 
 export const ACTIVE_RUN_STATUSES = ["queued", "running"];
+
+/** A build job ends within 45 minutes, so an older "running" one is stuck and doesn't count. */
+export const buildInProgress = and(inArray(runs.status, ACTIVE_RUN_STATUSES), gte(runs.startedAt, sql`now() - interval '1 hour'`));
 
 export function newRunId(key: string): string {
   return `${key}-${new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}`;
@@ -65,6 +69,11 @@ export async function startRun(
 ): Promise<string> {
   const env = getEnv();
   await assertDailyBudget(db, "build");
+  if (input.request) {
+    // Read again: it may have been deleted while Claude was drafting or checking it.
+    const [now] = await db.select({ deletedAt: requests.deletedAt }).from(requests).where(eq(requests.id, input.request.id));
+    if (now?.deletedAt) throw new UserError("This story was deleted, so no build was started.");
+  }
   const active = await db.select({ id: runs.id }).from(runs).where(inArray(runs.status, ACTIVE_RUN_STATUSES));
   if (env.RUN_MODE === "local" && active.length > 0) {
     throw new Error(`Run ${active[0].id} is still in progress. Local mode builds one story at a time.`);

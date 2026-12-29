@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { requestEvents, requests, runEvents, runs, type RequestRow } from "@/db/schema";
 import { getEnv } from "@/lib/env";
@@ -48,7 +48,7 @@ export function stayIn(r: RequestRow, moves: Array<{ at: Date; fromStatus: strin
 /** Everything a stage panel and Claude's advice need for one request at one stage. */
 export async function stageEvidence(db: Db, r: RequestRow, stageId: string): Promise<StageEvidence> {
   const [all, moves, mine] = await Promise.all([
-    db.select({ id: requests.id, status: requests.status, createdAt: requests.createdAt }).from(requests),
+    db.select({ id: requests.id, status: requests.status, createdAt: requests.createdAt }).from(requests).where(isNull(requests.deletedAt)),
     db
       .select({ requestId: requestEvents.requestId, at: requestEvents.at, toStatus: requestEvents.toStatus })
       .from(requestEvents)

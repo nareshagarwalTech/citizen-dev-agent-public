@@ -1,10 +1,10 @@
-import { desc, eq, like, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, like, notExists, sql } from "drizzle-orm";
 import { assertDailyBudget } from "./daily-budget";
 import { note, step, withPrefix } from "./live";
 import { z } from "zod";
 import { workItemSchema } from "@cda/runner/schemas";
 import type { Db } from "@/db/client";
-import { requests, type RequestRow } from "@/db/schema";
+import { requests, runs, type RequestRow } from "@/db/schema";
 import { PERSONAS, type Persona } from "@/lib/personas";
 import { APPROVAL_RULES, afterStoryApproval, check, pendingSignoff, type Action } from "@/lib/workflow";
 import { mergePullRequest, prState, rerunFailedChecks } from "./github";
@@ -14,10 +14,11 @@ import { critiqueIssues, issueText } from "./critic-schema";
 import { draftMockup } from "./mockup-agent";
 import { draftPlan, planToText } from "./plan-agent";
 import { hasSecret, redactPii, scanInput, type Finding } from "./input-scanner";
-import { CLAUDE, GITHUB, logEvent, personaActor, setStage } from "./request-events";
+import { CLAUDE, GITHUB, actorText, logEvent, personaActor, setStage } from "./request-events";
 
 const SCANNER = { name: "Input scanner", role: "system" };
-import { PO_NOTE, startRun, storyWorkItem } from "./runs";
+import { audit } from "./audit";
+import { PO_NOTE, buildInProgress, startRun, storyWorkItem } from "./runs";
 import { answersForClaude, assertPrebuild, claudeAnswers } from "./prebuild";
 import { prebuildQuestions, questionsNote } from "@/lib/build-questions";
 import { listRequestEvents } from "./request-events";
@@ -39,14 +40,19 @@ export async function getRequest(db: Db, id: string): Promise<RequestRow | null>
   return row ?? null;
 }
 
-/** The requests a request was split into (for the original), in part order. */
+/** The requests a request was split into (for the original), in part order, without deleted ones. */
 export async function splitParts(db: Db, originalId: string): Promise<RequestRow[]> {
-  const rows = await db.select().from(requests).where(eq(requests.splitFrom, originalId));
+  const rows = await db.select().from(requests).where(and(eq(requests.splitFrom, originalId), isNull(requests.deletedAt)));
   return rows.toSorted((a, b) => (a.splitPart?.index ?? 0) - (b.splitPart?.index ?? 0));
 }
 
+/** The latest requests. Deleted ones are only in listDeleted. */
 export async function listRequests(db: Db) {
-  return db.select().from(requests).orderBy(desc(requests.updatedAt)).limit(100);
+  return db.select().from(requests).where(isNull(requests.deletedAt)).orderBy(desc(requests.updatedAt)).limit(100);
+}
+
+export async function listDeleted(db: Db) {
+  return db.select().from(requests).where(isNotNull(requests.deletedAt)).orderBy(desc(requests.deletedAt)).limit(100);
 }
 
 export function subject(r: RequestRow) {
@@ -57,6 +63,7 @@ export function subject(r: RequestRow) {
     hasStory: !!r.story,
     hasPr: !!r.prUrl,
     signoffPending: pendingSignoff(r.signoff),
+    deleted: !!r.deletedAt,
   };
 }
 
@@ -245,11 +252,46 @@ async function redraftFor(db: Db, row: RequestRow, feedback?: string, fixes?: st
   }
 }
 
-/** Discards a request that isn't approved yet: it leaves the board, its history stays. */
-export async function discardRequest(db: Db, persona: Persona, id: string, note?: string) {
-  const row = await guarded(db, persona, "discard", id);
-  note = await screenNote(db, row, note);
-  return setStage(db, row, "discarded", personaActor(persona), "discarded", { note: note?.trim() || undefined });
+/**
+ * Deletes a story at any stage: it leaves every list and nothing more can happen to it until it is restored. Its
+ * status, history, builds and costs stay, so restoring puts it back where it was and spending totals don't drop.
+ * The board's issue, the pull request and merged code are left alone.
+ */
+export async function deleteRequest(db: Db, persona: Persona, id: string, note?: string): Promise<void> {
+  const row = await guarded(db, persona, "delete", id);
+  const reason = (await screenNote(db, row, note))?.trim() || undefined;
+  // One statement, so a second click can't delete it twice and a build that has just started is seen.
+  const [deleted] = await db
+    .update(requests)
+    .set({ deletedAt: new Date(), deletedBy: persona.name })
+    .where(and(eq(requests.id, id), isNull(requests.deletedAt), notExists(db.select({ id: runs.id }).from(runs).where(and(eq(runs.requestId, id), buildInProgress)))))
+    .returning();
+  if (!deleted) {
+    if ((await getRequest(db, id))?.deletedAt) return;
+    throw new UserError("Claude is building this story right now. Delete it when the build finishes.");
+  }
+  await recordRemoval(db, row, persona, "deleted", reason);
+}
+
+/** Puts a deleted story back at the stage it was in. */
+export async function restoreRequest(db: Db, persona: Persona, id: string): Promise<void> {
+  const row = await guarded(db, persona, "restore", id);
+  await db.update(requests).set({ deletedAt: null, deletedBy: null }).where(eq(requests.id, id));
+  await recordRemoval(db, row, persona, "restored");
+}
+
+/** Deleting and restoring on the timeline, in the audit log and on the board's issue (best effort, like setStage). */
+async function recordRemoval(db: Db, row: RequestRow, persona: Persona, action: "deleted" | "restored", reason?: string) {
+  const actor = personaActor(persona);
+  await logEvent(db, row.id, actor, action, reason);
+  await audit(db, actorText(actor), `request.${action}`, row.id, { status: row.status, note: reason });
+  const tracker = getTracker();
+  if (!row.storyKey || tracker.kind === "local") return;
+  const what =
+    action === "deleted"
+      ? `**Deleted in the console** by ${actorText(actor)}. This issue and any pull request were left as they are.`
+      : `**Restored in the console** by ${actorText(actor)}.`;
+  await tracker.comment(row.storyKey, reason ? `${what}\n\n> ${reason}` : what).catch(() => undefined);
 }
 
 /**
@@ -685,7 +727,7 @@ const lastMergeCheck = new Map<string, number>();
 
 /** Merging stays in GitHub; the console notices it (at most every 20 s per request) and closes the loop. */
 export async function refreshMerge(db: Db, row: RequestRow): Promise<RequestRow> {
-  if (!row.prUrl || !["code_review", "qa", "uat", "ready_to_merge"].includes(row.status)) return row;
+  if (row.deletedAt || !row.prUrl || !["code_review", "qa", "uat", "ready_to_merge"].includes(row.status)) return row;
   const now = Date.now();
   if (now - (lastMergeCheck.get(row.id) ?? 0) < 20_000) return row;
   lastMergeCheck.set(row.id, now);
