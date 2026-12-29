@@ -42,8 +42,10 @@ import { AnswerForm, BugForm, BuildQuestionsForm, DecisionForm, DiscardButton, Q
 import { EditRequestDisclosure, MockupViewer, PreviewActions } from "./preview-panel";
 import { DecisionRecord, NextHop, ReviewChecklist, Scorecard, StageAdviceBlock, StageKpiStrip, stageRan } from "./stage-panel";
 import { stageEvidence, type StageEvidence } from "@/server/stage-evidence";
+import { LivePreview } from "./live-preview";
 import { CiFailures, DiffView, PreviewErrors, ProductionStatus } from "./pr-panels";
 import { ClaudeQuestion, PrebuildChecklist } from "./prebuild-panel";
+import { canPreview } from "@/lib/live-preview";
 import { STAGE_GUIDE } from "@/lib/change-guide";
 import { parseBuildQuestions } from "@/lib/build-questions";
 import { claudeAnswers, prebuildFor } from "@/server/prebuild";
@@ -178,6 +180,8 @@ async function RequestDetail({ params, searchParams }: Pick<PageProps<"/requests
       {parts.length ? <SplitFamily current={r} original={splitOriginal} parts={parts} /> : null}
 
       <Timeline r={r} events={events} selected={selected.id} />
+
+      {canPreview(r) ? <LivePreview key={r.id} id={r.id} title={s?.title ?? "this story"} status={r.status} /> : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         {/* min-w-0: a long one-line file list must truncate, not widen the column past the page. */}

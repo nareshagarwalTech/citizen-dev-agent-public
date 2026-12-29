@@ -252,6 +252,7 @@ export const STEPS: ArchStep[] = [
     flow: [
       "CI in the client repo: lint, typecheck, unit tests (Vitest), end-to-end tests with accessibility checks (Playwright + axe).",
       "Vercel builds a preview for the pull request; the console reads the preview link from Vercel's PR comment.",
+      "The request page shows that preview running, from the build until the merge, and loads each new version by itself.",
       "Code review (developer), QA (tester) and UAT (requester) each decide in the console; the stage advice agent (Haiku) suggests a verdict from the evidence: diff, tests, CI, criteria, history.",
       "Advice is cached against a hash of its evidence and only re-written when the evidence changes.",
       "A failed check shows the failed job's own log, with a re-run button for flaky ones; a bug filed by QA goes back to the build agent on the same pull request.",
@@ -261,7 +262,7 @@ export const STEPS: ArchStep[] = [
       { name: "Vercel preview deployments", role: "One URL per pull request" },
       { name: "Stage advice agent", role: "Haiku with an evidence-basis hash" },
     ],
-    code: ["abc-marketplace/.github/workflows/ci.yml", "apps/console/src/server/stage-advice-agent.ts", "apps/console/src/server/stage-evidence.ts", "apps/console/src/server/github.ts"],
+    code: ["abc-marketplace/.github/workflows/ci.yml", "apps/console/src/server/stage-advice-agent.ts", "apps/console/src/server/stage-evidence.ts", "apps/console/src/server/github.ts", "apps/console/src/server/live-preview.ts"],
     production: [
       { name: "Branch protection + CODEOWNERS", role: "Required checks and reviewers enforced by GitHub, not only by the console" },
       { name: "SAST and dependency scanning", role: "CodeQL or Semgrep; Dependabot or Snyk" },
